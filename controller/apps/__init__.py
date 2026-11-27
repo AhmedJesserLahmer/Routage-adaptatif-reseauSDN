@@ -1,0 +1,1 @@
+"""Applications Ryu du projet."""
