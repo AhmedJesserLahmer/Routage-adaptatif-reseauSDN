@@ -108,6 +108,7 @@ class RiskRouter(app_manager.RyuApp):
         # Flow Manager
         self.flows = {}                # flow_id -> FlowEntry
         self.pending_xid = {}          # xid -> (dpid, msg, tentatives, flow_id)
+        self.alert_last = {}           # (src, dst) -> dernière alerte no_safe_path
 
         self.last_tick = None
         self.tick_count = 0
@@ -159,24 +160,22 @@ class RiskRouter(app_manager.RyuApp):
         # table 0 : sondes de délai/pertes vers le contrôleur (sans meter)
         self._add_flow(dp, 0, 65000, parser.OFPMatch(eth_type=PROBE_ETHERTYPE),
                        [parser.OFPInstructionActions(ofp.OFPIT_APPLY_ACTIONS, to_ctrl)])
-        # table 0 : règles de comptage SYN / SYN-ACK (indicateur z2)
-        for cookie, flags in ((COOKIE_COUNT_SYN, TCP_SYN), (COOKIE_COUNT_SYNACK, TCP_SYNACK)):
-            self._add_flow(dp, 0, 200, self._tcp_flags_match(parser, flags), goto1, cookie=cookie)
+        # table 0 : règle de comptage SYN-ACK (indicateur z2) ; SYN par port après PortDesc
+        self._add_flow(dp, 0, 200, self._tcp_flags_match(parser, TCP_SYNACK), goto1,
+                       cookie=COOKIE_COUNT_SYNACK)
         self._add_flow(dp, 0, 0, parser.OFPMatch(), goto1)
         # table 1 : IPv6 ignoré (bruit ND/MLD), table-miss vers le contrôleur avec meter
         self._add_flow(dp, 1, 5, parser.OFPMatch(eth_type=0x86DD), [])
         self._install_table_miss(dp, with_meter=True)
         dp.send_msg(parser.OFPPortDescStatsRequest(dp, 0))
-        self.syn_counters.pop(dp.id, None)
+        for key in [k for k in self.syn_counters if k[0] == dp.id]:
+            self.syn_counters.pop(key, None)
         self.journal.event("switch_enter", sw_name(dp.id))
 
     @staticmethod
-    def _tcp_flags_match(parser, flags):
-        try:
-            return parser.OFPMatch(eth_type=ether_types.ETH_TYPE_IP, ip_proto=6, tcp_flags=flags)
-        except KeyError:
-            # extension Nicira pour OVS lorsque tcp_flags n'est pas un champ OF1.3 natif
-            return parser.OFPMatch(eth_type=ether_types.ETH_TYPE_IP, ip_proto=6, tcp_flags_nxm=flags)
+    def _tcp_flags_match(parser, flags, in_port=None):
+        kw = {"in_port": in_port} if in_port is not None else {}
+        return parser.OFPMatch(eth_type=ether_types.ETH_TYPE_IP, ip_proto=6, tcp_flags=flags, **kw)
 
     def _install_table_miss(self, dp, with_meter):
         ofp, parser = dp.ofproto, dp.ofproto_parser
@@ -201,6 +200,12 @@ class RiskRouter(app_manager.RyuApp):
         ofp = dp.ofproto
         ports = {p.port_no: p.hw_addr for p in ev.msg.body if p.port_no <= ofp.OFPP_MAX}
         self.ports[dp.id] = ports
+        # règles de comptage des SYN entrants, une par port (indicateur z2 par port)
+        parser = dp.ofproto_parser
+        goto1 = [parser.OFPInstructionGotoTable(1)]
+        for p in ports:
+            self._add_flow(dp, 0, 210, self._tcp_flags_match(parser, TCP_SYN, p), goto1,
+                           cookie=COOKIE_COUNT_SYN)
         self.journal.ports(dp.id, [(p, mac, None) for p, mac in ports.items()])
 
     @set_ev_cls(ofp_event.EventOFPStateChange, DEAD_DISPATCHER)
@@ -308,7 +313,7 @@ class RiskRouter(app_manager.RyuApp):
             return
         if eth_type == ether_types.ETH_TYPE_LLDP or eth_type == 0x86DD:
             return
-        self.risk.on_packet_in(dp.id)
+        self.risk.on_packet_in(dp.id, in_port)
         pkt = packet.Packet(data)
         eth = pkt.get_protocol(ethernet.ethernet)
         a = pkt.get_protocol(arp.arp)
@@ -390,20 +395,26 @@ class RiskRouter(app_manager.RyuApp):
                                self._idle(flow.legit))
             self._forward_from(flow.path, dp.id, data)
             return
+        if flow is not None and not self.is_edge(dp.id, in_port):
+            # paquet en vol sur l'ancien chemin après un reroutage : acheminé sans modifier l'état
+            try:
+                tmp = self.paths.best_path(dp.id, dst.dpid, dst.port)
+                self._packet_out(dp.id, tmp.hops[0][1], data)
+            except NoPathError:
+                pass
+            return
         try:
             path = self.paths.best_path(dp.id, dst.dpid, dst.port)
         except NoPathError as exc:
             self._install_drop(dp, ip.src, ip.dst, str(exc))
             return
         if self.paths.last_no_safe_path:
-            self.metrics.no_safe_path.inc()
-            self.journal.event("no_safe_path", "%s via %s" % (fid, path.label()))
+            self._alert_no_safe_path(dp.id, dst.dpid, fid, path, now)
         prio = PRIO_BASE[0]
         flow = FlowEntry(flow_id=fid, ip_src=ip.src, ip_dst=ip.dst, proto=ip.proto,
                          src_dpid=dp.id, dst_dpid=dst.dpid, dst_port=dst.port, path=path,
                          priority=prio, installed_at=now, last_change=now, legit=src_known)
-        for dpid in path.dpids:
-            self.risk.on_new_flow(dpid, ip.src)
+        self._count_new_flow(path, in_port, ip.src)
         self._install_path(path, ip.src, ip.dst, prio, self._idle(src_known))
         self.flows[fid] = flow
         self._forward_from(path, dp.id, data)
@@ -411,6 +422,24 @@ class RiskRouter(app_manager.RyuApp):
             pid = self.journal.path(path, now)
             self.journal.flow(flow, pid)
             flow._path_id = pid
+
+    def _alert_no_safe_path(self, src, dst, fid, path, now):
+        """Alerte no_safe_path journalisée au plus une fois toutes les 10 s par couple (src, dst)."""
+        self.metrics.no_safe_path.inc()
+        key = (src, dst)
+        if now - self.alert_last.get(key, 0.0) >= 10.0:
+            self.alert_last[key] = now
+            self.journal.event("no_safe_path", "%s->%s : repli sur le chemin de risque minimal %s "
+                               "(ex. flux %s)" % (sw_name(src), sw_name(dst), path.label(), fid))
+
+    def _count_new_flow(self, path, in_port, ip_src):
+        """Imputation des indicateurs z4/z5 aux ports d'entrée et de sortie de chaque saut."""
+        prev_in = in_port
+        for i, (dpid, out_port) in enumerate(path.hops):
+            self.risk.on_new_flow(dpid, prev_in, ip_src)
+            self.risk.on_new_flow(dpid, out_port, ip_src)
+            if i < len(path.links):
+                prev_in = self.paths.links[path.links[i]].dst[1]
 
     def _idle(self, legit):
         return int(self.params.idle_timeout_s) if legit else 10
@@ -677,18 +706,24 @@ class RiskRouter(app_manager.RyuApp):
     def on_flow_stats(self, ev):
         self._count_in(ev)
         dp = ev.msg.datapath
-        syn = synack = None
         for s in ev.msg.body:
             if s.cookie == COOKIE_COUNT_SYN:
-                syn = s.packet_count
+                key = (dp.id, s.match.get("in_port"))
             elif s.cookie == COOKIE_COUNT_SYNACK:
-                synack = s.packet_count
-        if syn is None or synack is None:
-            return
-        prev = self.syn_counters.get(dp.id)
-        self.syn_counters[dp.id] = (syn, synack)
-        if prev is not None:
-            self.risk.set_syn_counts(dp.id, syn - prev[0], synack - prev[1])
+                key = (dp.id, None)
+            else:
+                continue
+            prev = self.syn_counters.get(key)
+            self.syn_counters[key] = s.packet_count
+            if prev is None:
+                continue
+            delta = s.packet_count - prev
+            if delta < 0:
+                continue  # compteur remis à zéro
+            if key[1] is None:
+                self.risk.set_synack(dp.id, delta)
+            else:
+                self.risk.set_syn_in(dp.id, key[1], delta)
 
     # ======================================================================
     # Boucle périodique (algorithme 1)
@@ -776,12 +811,13 @@ class RiskRouter(app_manager.RyuApp):
             if self.paths.should_reroute(flow, cand, now):
                 motif = self._motif(flow.path)
                 if unsafe:
-                    self.metrics.no_safe_path.inc()
+                    self._alert_no_safe_path(key[0], key[1], flow.flow_id, cand, now)
                 self.reroute(flow, cand, motif, now)
 
     def _motif(self, path):
         if self.params.strategy == "risk":
-            r = max([self.paths.r_eff(l) for l in path.links if l in self.paths.links] or [0.0])
+            ends = (path.dpids[0], path.dpids[-1])
+            r = max([self.paths.r_eff(l, ends) for l in path.links if l in self.paths.links] or [0.0])
             if r >= 0.2:
                 return "risque"
         return "performance"
