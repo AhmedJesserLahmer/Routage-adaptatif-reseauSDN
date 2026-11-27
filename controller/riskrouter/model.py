@@ -101,12 +101,14 @@ class FlowEntry:
     last_change: float
     legit: bool = True
     changes: int = 0
+    rate_mbps: float = 0.0
 
     def to_dict(self):
         return {"id": self.flow_id, "ip_src": self.ip_src, "ip_dst": self.ip_dst,
                 "proto": self.proto, "path": self.path.to_dict(),
                 "installed_at": self.installed_at, "last_change": self.last_change,
-                "changes": self.changes, "legit": self.legit}
+                "changes": self.changes, "legit": self.legit,
+                "rate_mbps": round(self.rate_mbps, 2)}
 
 
 def flow_id(ip_src, ip_dst):

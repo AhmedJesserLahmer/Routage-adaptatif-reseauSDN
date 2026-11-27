@@ -59,10 +59,12 @@ class PathComputer:
     def refresh_risk(self):
         self._node_risk = self.risk.all_node_risks() if self.risk else {}
 
-    def perf(self, lid):
+    def perf(self, lid, extra=None):
+        """C_perf ; `extra` = charge supplémentaire projetée (Mbit/s) par lien."""
         st = self.links[lid]
         p = self.params
-        return perf_cost(st.delay_ms, st.avail_mbps, st.capacity_mbps, st.loss,
+        avail = st.avail_mbps - (extra.get(lid, 0.0) if extra else 0.0)
+        return perf_cost(st.delay_ms, avail, st.capacity_mbps, st.loss,
                          p.alpha, p.beta, p.gamma, p.d_ref_ms, p.p_ref)
 
     def r_eff(self, lid, endpoints=()):
@@ -72,7 +74,7 @@ class PathComputer:
         return self.risk.effective_risk(st.src[0], st.src[1], st.dst[0], st.dst[1],
                                         self._node_risk, endpoints)
 
-    def link_cost(self, lid, strategy=None, endpoints=()):
+    def link_cost(self, lid, strategy=None, endpoints=(), extra=None):
         """Coût du lien pour la stratégie ; +inf si exclu (éq. 5.4)."""
         strategy = strategy or self.params.strategy
         st = self.links.get(lid)
@@ -80,14 +82,14 @@ class PathComputer:
             return math.inf
         if strategy == "hop":
             return 1.0
-        c = self.perf(lid)
+        c = self.perf(lid, extra)
         if strategy == "perf":
             return c
         return total_cost(c, self.r_eff(lid, endpoints), self.params.kappa, self.params.r_max)
 
-    def _weight(self, strategy, endpoints=()):
+    def _weight(self, strategy, endpoints=(), extra=None):
         def w(u, v, data):
-            c = self.link_cost(data["link"], strategy, endpoints)
+            c = self.link_cost(data["link"], strategy, endpoints, extra)
             return None if math.isinf(c) else c + 1e-6  # None = arête masquée
         return w
 
@@ -99,7 +101,7 @@ class PathComputer:
         return w
 
     # --- chemins ----------------------------------------------------------------
-    def _to_path(self, nodes, dst_port, strategy):
+    def _to_path(self, nodes, dst_port, strategy, extra=None):
         hops, links = [], []
         for u, v in zip(nodes, nodes[1:]):
             e = self.graph[u][v]
@@ -107,24 +109,27 @@ class PathComputer:
             links.append(e["link"])
         hops.append((nodes[-1], dst_port))
         p = Path(hops=hops, links=links)
-        p.cost = self.path_cost(p, strategy)
+        p.cost = self.path_cost(p, strategy, extra)
         return p
 
-    def path_cost(self, path, strategy=None):
+    def path_cost(self, path, strategy=None, extra=None):
         strategy = strategy or self.params.strategy
         if path is None:
             return math.inf
         ends = (path.dpids[0], path.dpids[-1]) if path.hops else ()
         total = 0.0
         for lid in path.links:
-            c = self.link_cost(lid, strategy, ends)
+            c = self.link_cost(lid, strategy, ends, extra)
             if math.isinf(c):
                 return math.inf
             total += c
         return total
 
-    def best_path(self, src, dst, dst_port, strategy=None):
-        """Dijkstra(G, C) ; repli sur le chemin de risque minimal si aucun chemin < R_max."""
+    def best_path(self, src, dst, dst_port, strategy=None, extra=None):
+        """Dijkstra(G, C) ; repli sur le chemin de risque minimal si aucun chemin < R_max.
+
+        `extra` projette la charge du flux évalué sur les liens qu'il n'emprunte pas encore
+        (évaluation prédictive : évite l'oscillation grégaire des flux)."""
         strategy = strategy or self.params.strategy
         self.last_no_safe_path = False
         if src not in self.graph or dst not in self.graph:
@@ -134,8 +139,9 @@ class PathComputer:
         if src == dst:
             return Path(hops=[(src, dst_port)], links=[], cost=0.0)
         try:
-            nodes = nx.dijkstra_path(self.graph, src, dst, weight=self._weight(strategy, (src, dst)))
-            return self._to_path(nodes, dst_port, strategy)
+            nodes = nx.dijkstra_path(self.graph, src, dst,
+                                     weight=self._weight(strategy, (src, dst), extra))
+            return self._to_path(nodes, dst_port, strategy, extra)
         except nx.NetworkXNoPath:
             pass
         if not nx.has_path(self.graph, src, dst):
@@ -172,6 +178,27 @@ class PathComputer:
         cur = self.path_cost(flow.path)
         return _should_reroute(cand.cost, cur, now, flow.last_change,
                                self.params.theta, self.params.t_dwell_s, force)
+
+    def projected_load(self, flow):
+        """Charge du flux projetée sur les liens hors de son chemin courant."""
+        rate = getattr(flow, "rate_mbps", 0.0) or 0.0
+        if rate <= 0:
+            return None
+        own = set(flow.path.links)
+        return {lid: rate for lid in self.links if lid not in own}
+
+    def move_load(self, old, new, rate):
+        """Met à jour les estimations de charge après un reroutage (décisions séquentielles)."""
+        if rate <= 0:
+            return
+        for lid in set(new.links) - set(old.links):
+            st = self.links.get(lid)
+            if st:
+                st.avail_mbps = max(0.0, st.avail_mbps - rate)
+        for lid in set(old.links) - set(new.links):
+            st = self.links.get(lid)
+            if st:
+                st.avail_mbps = min(st.capacity_mbps, st.avail_mbps + rate)
 
     def path_uses_missing_link(self, path):
         return any(lid not in self.links or not self.links[lid].up for lid in path.links)

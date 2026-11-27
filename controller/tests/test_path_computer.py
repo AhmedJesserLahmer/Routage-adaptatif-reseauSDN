@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from riskrouter.model import FlowEntry, Path
+from riskrouter.model import FlowEntry, LinkState, Path
 from riskrouter.path_computer import NoPathError
 
 HOST_PORT = 9
@@ -131,3 +131,36 @@ def test_path_to_dict():
     p = Path(hops=[(1, 1), (2, 2), (3, 9)], links=["a", "b"], cost=math.inf)
     d = p.to_dict()
     assert d["label"] == "s1-s2-s3" and d["cost"] is None
+
+
+def test_load_aware_evaluation_prevents_herding(pc, params):
+    """Sans projection, le flux quitterait le chemin chargé pour saturer l'alternative."""
+    params.set_strategy("perf")
+    for lid in ("s1:1-s2:1", "s2:2-s3:1"):
+        pc.links[lid].avail_mbps = 5.0
+        pc.links[lid].delay_ms = 9.0
+    cur = Path(hops=[(1, 1), (2, 2), (3, HOST_PORT)], links=["s1:1-s2:1", "s2:2-s3:1"])
+    pc.links["s5:2-s3:2"].avail_mbps = 70.0          # h3 occupe déjà 30 Mbit/s sur s5-s3
+    flow = flow_on(cur)
+    flow.rate_mbps = 60.0
+    naive = pc.best_path(1, 3, HOST_PORT)
+    projected = pc.best_path(1, 3, HOST_PORT, extra=pc.projected_load(flow))
+    assert naive.dpids == [1, 4, 5, 3]
+    assert projected.dpids == [1, 2, 3]
+    assert not pc.should_reroute(flow, projected, now=100.0)
+
+
+def test_projected_load_and_move_load(pc):
+    p_old = pc.best_path(1, 3, HOST_PORT)
+    pc.remove_link(2, 3)
+    p_new = pc.best_path(1, 3, HOST_PORT)
+    pc.add_link(LinkState(src=(2, 2), dst=(3, 1), capacity_mbps=100, avail_mbps=70, delay_ms=5))
+    f = flow_on(p_old)
+    assert pc.projected_load(f) is None
+    f.rate_mbps = 30.0
+    extra = pc.projected_load(f)
+    assert "s1:1-s2:1" not in extra and extra["s2:3-s5:3"] == 30.0
+    pc.move_load(p_old, p_new, 30.0)
+    assert pc.links["s2:3-s5:3"].avail_mbps == 20.0
+    assert pc.links["s2:2-s3:1"].avail_mbps == 100.0
+    pc.move_load(p_old, p_new, 0.0)

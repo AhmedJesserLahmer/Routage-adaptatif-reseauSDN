@@ -45,7 +45,8 @@ VIRTUAL_IP = "10.11.0.254"
 DATA_PREFIX = "10.11.0."
 COOKIE_COUNT_SYN = 0xC1
 COOKIE_COUNT_SYNACK = 0xC2
-COOKIE_FWD = 0xF0
+COOKIE_FWD = 0xF0          # règles des flux de source inconnue
+COOKIE_LEGIT = 0xF1        # règles des flux d'hôtes connus (débit relevé par FLOW_STATS)
 METER_ID = 1
 PRIO_BASE = (100, 101)
 TCP_SYN, TCP_SYNACK = 0x002, 0x012
@@ -392,7 +393,7 @@ class RiskRouter(app_manager.RyuApp):
         if flow is not None and dp.id in flow.path.dpids:
             # règle expirée sur un commutateur intermédiaire : réinstallation du chemin
             self._install_path(flow.path, flow.ip_src, flow.ip_dst, flow.priority,
-                               self._idle(flow.legit))
+                               self._idle(flow.legit), cookie=self._cookie(flow.legit))
             self._forward_from(flow.path, dp.id, data)
             return
         if flow is not None and not self.is_edge(dp.id, in_port):
@@ -415,7 +416,8 @@ class RiskRouter(app_manager.RyuApp):
                          src_dpid=dp.id, dst_dpid=dst.dpid, dst_port=dst.port, path=path,
                          priority=prio, installed_at=now, last_change=now, legit=src_known)
         self._count_new_flow(path, in_port, ip.src)
-        self._install_path(path, ip.src, ip.dst, prio, self._idle(src_known))
+        self._install_path(path, ip.src, ip.dst, prio, self._idle(src_known),
+                           cookie=self._cookie(src_known))
         self.flows[fid] = flow
         self._forward_from(path, dp.id, data)
         if src_known:
@@ -441,6 +443,10 @@ class RiskRouter(app_manager.RyuApp):
             if i < len(path.links):
                 prev_in = self.paths.links[path.links[i]].dst[1]
 
+    @staticmethod
+    def _cookie(legit):
+        return COOKIE_LEGIT if legit else COOKIE_FWD
+
     def _idle(self, legit):
         return int(self.params.idle_timeout_s) if legit else 10
 
@@ -459,7 +465,7 @@ class RiskRouter(app_manager.RyuApp):
     # ======================================================================
     # Flow Manager : installation et make-before-break
     # ======================================================================
-    def _install_path(self, path, src, dst, priority, idle, flow_id_=None):
+    def _install_path(self, path, src, dst, priority, idle, flow_id_=None, cookie=COOKIE_FWD):
         """Installe les règles de l'aval vers l'amont puis la règle d'entrée."""
         for i, (dpid, out_port) in enumerate(reversed(path.hops)):
             dp = self.datapaths.get(dpid)
@@ -470,7 +476,7 @@ class RiskRouter(app_manager.RyuApp):
             inst = [parser.OFPInstructionActions(ofp.OFPIT_APPLY_ACTIONS,
                                                  [parser.OFPActionOutput(out_port)])]
             ingress = i == len(path.hops) - 1
-            msg = self._add_flow(dp, 1, priority, match, inst, idle=idle, cookie=COOKIE_FWD,
+            msg = self._add_flow(dp, 1, priority, match, inst, idle=idle, cookie=cookie,
                                  flags=ofp.OFPFF_SEND_FLOW_REM if ingress else 0)
             self.pending_xid[msg.xid] = (dpid, msg, 0, flow_id_)
         if len(self.pending_xid) > 5000:
@@ -493,7 +499,9 @@ class RiskRouter(app_manager.RyuApp):
         old_path, old_prio = flow.path, flow.priority
         new_prio = PRIO_BASE[1] if old_prio == PRIO_BASE[0] else PRIO_BASE[0]
         self._install_path(new_path, flow.ip_src, flow.ip_dst, new_prio,
-                           self._idle(flow.legit), flow.flow_id)
+                           self._idle(flow.legit), flow.flow_id, self._cookie(flow.legit))
+        self.paths.move_load(old_path, new_path, flow.rate_mbps)
+        flow._bytes = None  # nouveau compteur sur la nouvelle règle d'entrée
         for dpid in set(new_path.dpids):
             dp = self.datapaths.get(dpid)
             if dp is not None:
@@ -537,7 +545,7 @@ class RiskRouter(app_manager.RyuApp):
     def flow_removed(self, ev):
         self._count_in(ev)
         msg = ev.msg
-        if msg.cookie != COOKIE_FWD or msg.table_id != 1:
+        if msg.cookie not in (COOKIE_FWD, COOKIE_LEGIT) or msg.table_id != 1:
             return
         src, dst = msg.match.get("ipv4_src"), msg.match.get("ipv4_dst")
         flow = self.flows.get(flow_id(src, dst))
@@ -604,6 +612,9 @@ class RiskRouter(app_manager.RyuApp):
             dp.send_msg(parser.OFPFlowStatsRequest(dp, 0, table_id=0, out_port=ofp.OFPP_ANY,
                                                    out_group=ofp.OFPG_ANY, cookie=0xC0,
                                                    cookie_mask=0xF0))
+            dp.send_msg(parser.OFPFlowStatsRequest(dp, 0, table_id=1, out_port=ofp.OFPP_ANY,
+                                                   out_group=ofp.OFPG_ANY, cookie=COOKIE_LEGIT,
+                                                   cookie_mask=0xFF))
         self.send_probes()
 
     LOOPBACK_PORT = 0xFFFFFFFD  # marqueur de sonde de calibration (OFPP_CONTROLLER)
@@ -706,7 +717,11 @@ class RiskRouter(app_manager.RyuApp):
     def on_flow_stats(self, ev):
         self._count_in(ev)
         dp = ev.msg.datapath
+        now = time.time()
         for s in ev.msg.body:
+            if s.cookie == COOKIE_LEGIT:
+                self._flow_rate(dp.id, s, now)
+                continue
             if s.cookie == COOKIE_COUNT_SYN:
                 key = (dp.id, s.match.get("in_port"))
             elif s.cookie == COOKIE_COUNT_SYNACK:
@@ -724,6 +739,18 @@ class RiskRouter(app_manager.RyuApp):
                 self.risk.set_synack(dp.id, delta)
             else:
                 self.risk.set_syn_in(dp.id, key[1], delta)
+
+    def _flow_rate(self, dpid, s, now):
+        """Débit d'un flux légitime mesuré sur sa règle d'entrée (octets / s)."""
+        flow = self.flows.get(flow_id(s.match.get("ipv4_src"), s.match.get("ipv4_dst")))
+        if flow is None or flow.src_dpid != dpid or s.priority != flow.priority:
+            return
+        prev = getattr(flow, "_bytes", None)
+        flow._bytes = (s.byte_count, now)
+        if prev is None or s.byte_count < prev[0] or now - prev[1] <= 0:
+            return
+        rate = (s.byte_count - prev[0]) * 8 / (now - prev[1]) / 1e6
+        flow.rate_mbps = rate if not flow.rate_mbps else 0.5 * flow.rate_mbps + 0.5 * rate
 
     # ======================================================================
     # Boucle périodique (algorithme 1)
@@ -746,7 +773,8 @@ class RiskRouter(app_manager.RyuApp):
                 nom = max(st.nominal_delay_ms or d, 0.5)
                 if d > 10 * nom:
                     d = 10 * nom  # mesure aberrante bornée
-                st.delay_ms = d
+                # lissage EWMA : amortit le bruit de file d'attente des sondes
+                st.delay_ms = d if st.delay_ms <= 0 else 0.5 * st.delay_ms + 0.5 * d
             q = self.probes.get(lid)
             if q:
                 judged = [r for r in q if now - window <= r[1] <= now - 1.0]
@@ -800,12 +828,21 @@ class RiskRouter(app_manager.RyuApp):
                    for l in flow.path.links):
                 continue  # statistiques périmées : aucun reroutage fondé sur elles
             key = (flow.src_dpid, flow.dst_dpid, flow.dst_port)
-            if key not in cache:
+            extra = self.paths.projected_load(flow)
+            if extra is not None:
+                # évaluation prédictive propre au flux (charge projetée sur le chemin candidat)
                 try:
-                    cache[key] = (self.paths.best_path(*key), self.paths.last_no_safe_path)
+                    cand = self.paths.best_path(*key, extra=extra)
+                    unsafe = self.paths.last_no_safe_path
                 except NoPathError:
-                    cache[key] = (None, False)
-            cand, unsafe = cache[key]
+                    cand, unsafe = None, False
+            else:
+                if key not in cache:
+                    try:
+                        cache[key] = (self.paths.best_path(*key), self.paths.last_no_safe_path)
+                    except NoPathError:
+                        cache[key] = (None, False)
+                cand, unsafe = cache[key]
             if cand is None or any(self.paths.links[l].stale for l in cand.links):
                 continue
             if self.paths.should_reroute(flow, cand, now):
