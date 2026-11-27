@@ -1,0 +1,48 @@
+{
+  "period_s": 2.0,
+  "strategy": "risk",
+  "alpha": 0.5,
+  "beta": 0.3,
+  "gamma": 0.2,
+  "d_ref_ms": 10.0,
+  "p_ref": 0.01,
+  "kappa": 4.0,
+  "r_max": 0.8,
+  "half_life_s": 60.0,
+  "theta": 0.15,
+  "t_dwell_s": 10.0,
+  "k_paths": 3,
+  "idle_timeout_s": 30,
+  "rule_weight": 0.6,
+  "if_weight": 0.4,
+  "weights": [
+    3.0,
+    3.0,
+    2.0,
+    2.0,
+    2.0
+  ],
+  "bias": 4.0,
+  "probes_per_tick": 10,
+  "probe_window_ticks": 10,
+  "packet_in_meter_pps": 200,
+  "control_channel_mbps": 100.0,
+  "link_capacity_mbps": {
+    "s1-s2": 100,
+    "s2-s3": 100,
+    "s1-s4": 100,
+    "s4-s5": 100,
+    "s5-s3": 100,
+    "s2-s5": 50,
+    "s6-s2": 100
+  },
+  "host_names": {
+    "10.11.0.11": "h1",
+    "10.11.0.12": "h2",
+    "10.11.0.13": "h3",
+    "10.11.0.100": "srv",
+    "10.11.0.101": "web2",
+    "10.11.0.201": "a1",
+    "10.11.0.202": "a2"
+  }
+}
