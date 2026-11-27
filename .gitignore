@@ -16,3 +16,6 @@ report/*.blg
 report/*.synctex.gz
 video/work/
 *.webm
+results/*.log
+results/dev*/
+results/demo/
