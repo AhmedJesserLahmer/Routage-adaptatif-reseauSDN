@@ -1,0 +1,90 @@
+# Laboratoire SDN sensible au risque – réseau de gestion 192.168.11.0/24 (hors bande)
+name: risk-sdn
+
+x-limits: &small
+  restart: unless-stopped
+
+services:
+  controller:
+    <<: *small
+    build: ./controller
+    image: risk-sdn/controller:1.0
+    container_name: risk-controller
+    environment:
+      RISK_API_TOKEN: ${RISK_API_TOKEN:-changeme-token}
+      RISK_STRATEGY: ${RISK_STRATEGY:-risk}
+    volumes:
+      - ./data:/data
+      - ./controller:/app
+    ports:
+      - "8080:8080"   # API REST + tableau de bord web
+      - "8000:8000"   # /metrics (Prometheus)
+    networks:
+      mgmt: { ipv4_address: 192.168.11.10 }
+    mem_limit: 768m
+
+  lab:
+    <<: *small
+    build: ./lab
+    image: risk-sdn/lab:1.0
+    container_name: risk-lab
+    privileged: true
+    environment:
+      CONTROLLER_IP: 192.168.11.10
+      API_URL: http://192.168.11.10:8080/api/v1
+      RISK_API_TOKEN: ${RISK_API_TOKEN:-changeme-token}
+    volumes:
+      - ./lab:/lab
+      - ./results:/results
+      - /lib/modules:/lib/modules:ro
+    networks:
+      mgmt: { ipv4_address: 192.168.11.40 }
+    depends_on: [controller]
+    mem_limit: 1g
+
+  prometheus:
+    <<: *small
+    image: prom/prometheus:v2.53.2
+    container_name: risk-prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    networks:
+      mgmt: { ipv4_address: 192.168.11.20 }
+    mem_limit: 384m
+
+  grafana:
+    <<: *small
+    image: grafana/grafana:10.4.7
+    container_name: risk-grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin-sdn}
+      GF_USERS_DEFAULT_ROLE: Viewer
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/risk-map.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3000:3000"
+    networks:
+      mgmt: { ipv4_address: 192.168.11.30 }
+    depends_on: [prometheus]
+    mem_limit: 384m
+
+networks:
+  mgmt:
+    name: risk-mgmt
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 192.168.11.0/24
+          gateway: 192.168.11.1
