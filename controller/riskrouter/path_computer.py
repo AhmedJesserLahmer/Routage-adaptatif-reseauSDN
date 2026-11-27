@@ -65,14 +65,14 @@ class PathComputer:
         return perf_cost(st.delay_ms, st.avail_mbps, st.capacity_mbps, st.loss,
                          p.alpha, p.beta, p.gamma, p.d_ref_ms, p.p_ref)
 
-    def r_eff(self, lid):
+    def r_eff(self, lid, endpoints=()):
         if not self.risk:
             return 0.0
         st = self.links[lid]
         return self.risk.effective_risk(st.src[0], st.src[1], st.dst[0], st.dst[1],
-                                        self._node_risk)
+                                        self._node_risk, endpoints)
 
-    def link_cost(self, lid, strategy=None):
+    def link_cost(self, lid, strategy=None, endpoints=()):
         """Coût du lien pour la stratégie ; +inf si exclu (éq. 5.4)."""
         strategy = strategy or self.params.strategy
         st = self.links.get(lid)
@@ -83,17 +83,19 @@ class PathComputer:
         c = self.perf(lid)
         if strategy == "perf":
             return c
-        return total_cost(c, self.r_eff(lid), self.params.kappa, self.params.r_max)
+        return total_cost(c, self.r_eff(lid, endpoints), self.params.kappa, self.params.r_max)
 
-    def _weight(self, strategy):
+    def _weight(self, strategy, endpoints=()):
         def w(u, v, data):
-            c = self.link_cost(data["link"], strategy)
+            c = self.link_cost(data["link"], strategy, endpoints)
             return None if math.isinf(c) else c + 1e-6  # None = arête masquée
         return w
 
-    def _risk_weight(self):
+    HOP_PENALTY = 0.05  # repli : à risque égal, le chemin le plus court confine le trafic suspect
+
+    def _risk_weight(self, endpoints=()):
         def w(u, v, data):
-            return self.r_eff(data["link"]) + 1e-3 * self.perf(data["link"]) + 1e-6
+            return self.r_eff(data["link"], endpoints) + self.HOP_PENALTY + 1e-4 * self.perf(data["link"])
         return w
 
     # --- chemins ----------------------------------------------------------------
@@ -112,9 +114,10 @@ class PathComputer:
         strategy = strategy or self.params.strategy
         if path is None:
             return math.inf
+        ends = (path.dpids[0], path.dpids[-1]) if path.hops else ()
         total = 0.0
         for lid in path.links:
-            c = self.link_cost(lid, strategy)
+            c = self.link_cost(lid, strategy, ends)
             if math.isinf(c):
                 return math.inf
             total += c
@@ -131,7 +134,7 @@ class PathComputer:
         if src == dst:
             return Path(hops=[(src, dst_port)], links=[], cost=0.0)
         try:
-            nodes = nx.dijkstra_path(self.graph, src, dst, weight=self._weight(strategy))
+            nodes = nx.dijkstra_path(self.graph, src, dst, weight=self._weight(strategy, (src, dst)))
             return self._to_path(nodes, dst_port, strategy)
         except nx.NetworkXNoPath:
             pass
@@ -139,7 +142,7 @@ class PathComputer:
             raise NoPathError("graph not connected between s%d and s%d" % (src, dst))
         # tous les chemins traversent une zone exclue : chemin de risque minimal
         self.last_no_safe_path = True
-        nodes = nx.dijkstra_path(self.graph, src, dst, weight=self._risk_weight())
+        nodes = nx.dijkstra_path(self.graph, src, dst, weight=self._risk_weight((src, dst)))
         p = self._to_path(nodes, dst_port, strategy)
         return p
 
@@ -151,7 +154,7 @@ class PathComputer:
             return []
         g = nx.DiGraph()
         for u, v, data in self.graph.edges(data=True):
-            c = self.link_cost(data["link"], strategy)
+            c = self.link_cost(data["link"], strategy, (src, dst))
             if not math.isinf(c):
                 g.add_edge(u, v, w=c + 1e-6)
         if src not in g or dst not in g:

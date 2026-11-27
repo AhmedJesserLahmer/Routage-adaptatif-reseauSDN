@@ -1,11 +1,11 @@
 """Risk Engine (§5.2 – §5.4).
 
-Indicateurs par port / commutateur, normalisés dans [0, 1] :
+Indicateurs par port, normalisés dans [0, 1] (le risque d'un nœud est le max de ses ports) :
   z1  débit en paquets/s du port rapporté à sa ligne de base (EWMA)
-  z2  ratio SYN / SYN-ACK observé par les règles de comptage du commutateur
-  z3  taux de Packet-In reçus du commutateur
-  z4  nouvelles entrées de flux par seconde sur le commutateur
-  z5  entropie normalisée des adresses sources des nouveaux flux
+  z2  ratio SYN entrants par le port / SYN-ACK vus par le commutateur (règles de comptage)
+  z3  taux de Packet-In reçus par le port
+  z4  nouvelles entrées de flux par seconde traversant le port
+  z5  entropie normalisée des adresses sources des nouveaux flux traversant le port
 
 Score brut : r = w_rule·σ(Σ w_i z~_i − b) + w_IF·r_IF        (éq. 5.2)
 Mémoire    : R(t) = max(r(t), R(t−Δt)·e^{−λΔt})              (éq. 5.3)
@@ -84,20 +84,22 @@ def norm_z5(sources):
     return clip01(source_entropy(sources) / math.log2(Z5_LOG_BASE))
 
 
-class NodeCounters:
-    """Compteurs par commutateur accumulés pendant une période Δt."""
+class PortCounters:
+    """Compteurs d'un port accumulés pendant une période Δt (z3, z4, z5, SYN entrants)."""
+
+    __slots__ = ("packet_in", "new_flows", "sources", "syn")
 
     def __init__(self):
         self.packet_in = 0
         self.new_flows = 0
         self.sources = []
         self.syn = 0
-        self.synack = 0
 
     def reset(self):
         self.packet_in = 0
         self.new_flows = 0
         self.sources = []
+        self.syn = 0
 
 
 class IsolationForestScorer:
@@ -166,28 +168,35 @@ class RiskEngine:
             os.environ.get("RISK_IF_MODEL"))
         self.baseline = {}         # (dpid, port) -> pps EWMA
         self.port_pps = {}         # (dpid, port) -> pps courant
-        self.nodes = {}            # dpid -> NodeCounters
-        self.node_z = {}           # dpid -> (z2, z3, z4, z5)
+        self.counters = {}         # (dpid, port) -> PortCounters
+        self.synack = {}           # dpid -> SYN-ACK observés sur la période
         self.port_z = {}           # (dpid, port) -> vecteur z~ (5)
         self.port_raw = {}         # (dpid, port) -> (r, r_rule, r_if)
         self.port_risk = {}        # (dpid, port) -> R mémorisé
         self.last_t = None
 
     # --- alimentation par le Stats Collector et le contrôleur -----------------
-    def node(self, dpid):
-        return self.nodes.setdefault(dpid, NodeCounters())
+    def counter(self, dpid, port):
+        key = (dpid, port)
+        c = self.counters.get(key)
+        if c is None:
+            c = self.counters[key] = PortCounters()
+        return c
 
-    def on_packet_in(self, dpid):
-        self.node(dpid).packet_in += 1
+    def on_packet_in(self, dpid, port):
+        self.counter(dpid, port).packet_in += 1
 
-    def on_new_flow(self, dpid, ip_src):
-        n = self.node(dpid)
-        n.new_flows += 1
-        n.sources.append(ip_src)
+    def on_new_flow(self, dpid, port, ip_src):
+        c = self.counter(dpid, port)
+        c.new_flows += 1
+        c.sources.append(ip_src)
 
-    def set_syn_counts(self, dpid, syn_delta, synack_delta):
-        n = self.node(dpid)
-        n.syn, n.synack = max(0, syn_delta), max(0, synack_delta)
+    def set_syn_in(self, dpid, port, syn_delta):
+        """SYN entrés par le port pendant la période (règle de comptage in_port + tcp_flags)."""
+        self.counter(dpid, port).syn = max(0, syn_delta)
+
+    def set_synack(self, dpid, synack_delta):
+        self.synack[dpid] = max(0, synack_delta)
 
     def set_port_pps(self, dpid, port, pps):
         key = (dpid, port)
@@ -199,18 +208,24 @@ class RiskEngine:
             self.baseline[key] = pps
             return
         # la ligne de base n'apprend que du trafic non suspect (borne anti-empoisonnement)
-        if pps <= 3.0 * max(base, Z1_PPS_FLOOR):
+        if pps <= 5.0 * max(base, Z1_PPS_FLOOR):
             self.baseline[key] = (1 - Z1_EWMA) * base + Z1_EWMA * pps
 
     def forget_port(self, dpid, port):
-        for d in (self.baseline, self.port_pps, self.port_z, self.port_raw, self.port_risk):
+        for d in (self.baseline, self.port_pps, self.counters, self.port_z, self.port_raw,
+                  self.port_risk):
             d.pop((dpid, port), None)
 
     # --- calcul -----------------------------------------------------------------
     def features(self, dpid, port, dt):
-        n = self.node(dpid)
+        """Vecteur z~ = (z1..z5) d'un port, normalisé dans [0, 1]."""
+        dt = max(1e-3, float(dt))
+        c = self.counters.get((dpid, port)) or PortCounters()
         z1 = norm_z1(self.port_pps.get((dpid, port), 0.0), self.baseline.get((dpid, port), 0.0))
-        z2, z3, z4, z5 = self.node_z.get(dpid, (0.0, 0.0, 0.0, 0.0))
+        z2 = norm_z2(c.syn, self.synack.get(dpid, 0))
+        z3 = norm_z3(c.packet_in / dt)
+        z4 = norm_z4(c.new_flows / dt)
+        z5 = norm_z5(c.sources)
         return np.array([z1, z2, z3, z4, z5])
 
     def rule_score(self, z):
@@ -234,18 +249,16 @@ class RiskEngine:
     def update(self, dt, ports):
         """Recalcule le risque mémorisé de chaque port ; renvoie {(dpid, port): R}."""
         dt = max(1e-3, float(dt))
-        for dpid, n in self.nodes.items():
-            self.node_z[dpid] = (norm_z2(n.syn, n.synack), norm_z3(n.packet_in / dt),
-                                 norm_z4(n.new_flows / dt), norm_z5(n.sources))
-        for key in ports:
+        for key in set(ports) | set(self.counters):
             z = self.features(key[0], key[1], dt)
             r, r_rule, r_if = self.raw_score(z)
             self.port_z[key] = z
             self.port_raw[key] = (r, r_rule, r_if)
             self.port_risk[key] = decay(self.port_risk.get(key, 0.0), r, dt,
                                         self.params.half_life_s)
-        for n in self.nodes.values():
-            n.reset()
+        for c in self.counters.values():
+            c.reset()
+        self.synack.clear()
         return dict(self.port_risk)
 
     def port_r(self, dpid, port):
@@ -265,10 +278,20 @@ class RiskEngine:
         """Risque propre du lien : max des risques des deux ports qui le bordent."""
         return max(self.port_r(src_dpid, src_port), self.port_r(dst_dpid, dst_port))
 
-    def effective_risk(self, src_dpid, src_port, dst_dpid, dst_port, node_risks=None):
+    def effective_risk(self, src_dpid, src_port, dst_dpid, dst_port, node_risks=None,
+                       endpoints=()):
+        """R_eff(u,v) = max(R_(u,v), R_u, R_v).
+
+        Les commutateurs d'extrémité d'un flux (`endpoints`) sont inévitables : leur risque
+        nœud n'est pas imputé au lien (seul le risque propre du lien compte).
+        """
         nr = node_risks if node_risks is not None else self.all_node_risks()
-        return max(self.link_risk(src_dpid, src_port, dst_dpid, dst_port),
-                   nr.get(src_dpid, 0.0), nr.get(dst_dpid, 0.0))
+        r = self.link_risk(src_dpid, src_port, dst_dpid, dst_port)
+        if src_dpid not in endpoints:
+            r = max(r, nr.get(src_dpid, 0.0))
+        if dst_dpid not in endpoints:
+            r = max(r, nr.get(dst_dpid, 0.0))
+        return r
 
     def explain(self, dpid, port):
         """Décompose le score brut en contributions d'indicateurs (somme = r_brut)."""
@@ -299,8 +322,8 @@ class RiskEngine:
     def reset(self):
         self.baseline.clear()
         self.port_pps.clear()
-        self.nodes.clear()
-        self.node_z.clear()
+        self.counters.clear()
+        self.synack.clear()
         self.port_z.clear()
         self.port_raw.clear()
         self.port_risk.clear()
