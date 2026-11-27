@@ -6,7 +6,7 @@ ENV DEBIAN_FRONTEND=noninteractive PYTHONUNBUFFERED=1
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       mininet openvswitch-switch iproute2 iputils-ping net-tools ethtool \
-      iperf3 hping3 curl tcpdump python3 python3-requests python3-numpy \
+      iperf3 hping3 curl tcpdump python3 python3-requests python3-numpy python3-matplotlib \
       procps psmisc kmod ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 
