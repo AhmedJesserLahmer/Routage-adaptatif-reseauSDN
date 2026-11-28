@@ -1,0 +1,25 @@
+\begin{abstract}
+\noindent
+Le routage d'un réseau défini par logiciel (SDN) exploite la vue globale du contrôleur pour
+choisir des chemins selon des métriques de performance riches, mais il reste aveugle à la
+sécurité : un lien saturé par un flooding continue d'être emprunté tant que ses métriques
+restent acceptables. Ce travail présente \emph{RiskRouter}, une application pour le contrôleur
+Ryu qui associe à chaque lien et à chaque commutateur un score de risque $R\in[0,1]$
+explicable, l'intègre de manière multiplicative au coût de routage et le fait décroître
+exponentiellement afin qu'une alerte ponctuelle ne pénalise pas indéfiniment un chemin.
+Le score combine une règle logistique sur cinq indicateurs de trafic publiés (débit en
+paquets, ratio SYN/SYN-ACK, Packet-In, nouvelles entrées de flux, entropie des sources) et un
+détecteur d'anomalies Isolation Forest ; il est calculé par port, ce qui évite d'exclure le
+commutateur de la victime. Le reroutage utilise une hystérésis (gain minimal de 15\,\%,
+délai de 10\,s) et une installation \guil{make-before-break}. Nous évaluons le système sur un
+banc Mininet/Open vSwitch entièrement conteneurisé, avec cinq scénarios (nominal, dégradation,
+flooding UDP et SYN usurpé, panne pendant l'attaque, récupération), trois stratégies et cinq
+répétitions. Sous flooding, la stratégie sensible au risque préserve le débit des flux légitimes,
+supprime les pertes UDP et maintient la disponibilité HTTP, avec un reroutage en 2,2\,s en moyenne
+et une surcharge de contrôle d'environ 1\,\% du canal, là où le routage au nombre de sauts
+perd l'essentiel du débit du client exposé. Le prix à payer est une latence plus élevée sur le
+chemin de secours, plus long, et un retour sur le chemin court gouverné par la demi-vie du risque.
+
+\medskip\noindent\textbf{Mots-clés :} SDN, OpenFlow, Ryu, routage sensible au risque,
+détection d'anomalies, Isolation Forest, DDoS, ingénierie de trafic, Mininet.
+\end{abstract}

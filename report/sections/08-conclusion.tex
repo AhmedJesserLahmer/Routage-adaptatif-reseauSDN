@@ -1,0 +1,25 @@
+\section{Conclusion et perspectives}
+\label{sec:conclusion}
+
+Nous avons conçu, implémenté et évalué un routage SDN qui considère le risque comme une
+composante continue du coût de chemin plutôt que comme un déclencheur binaire de blocage.
+L'application RiskRouter pour Ryu calcule un score explicable par port, combinant une règle
+logistique à poids publiés et un Isolation Forest, l'intègre multiplicativement au coût de
+performance, exclut les zones dont le risque dépasse un seuil et oublie une alerte avec une
+demi-vie paramétrée. Quatre raffinements, apparus lors des premiers essais, se sont révélés
+indispensables : imputer les indicateurs aux ports traversés, exempter du risque nœud les
+commutateurs d'extrémité d'un flux, confiner le trafic suspect lorsque aucun chemin n'est sûr et
+évaluer chaque chemin candidat avec la charge propre du flux, ce qui supprime l'oscillation
+grégaire.
+Sur un banc entièrement reproductible, la stratégie sensible au risque protège les flux légitimes
+d'un flooding combiné UDP et SYN usurpé. Elle réagit en 2,2\,s en moyenne, avec une surcharge de
+contrôle d'environ 1\,\% du canal, et revient sur le chemin court selon la cinétique prévue par la
+demi-vie. Le routage au nombre de sauts subit l'attaque de plein fouet, et le routage de performance
+réagit plus tard et oscille davantage.
+
+Plusieurs prolongements sont envisageables : un poids $\kappa$ et une demi-vie adaptatifs selon
+la charge du chemin de secours ; des indicateurs résistants à la manipulation par un attaquant qui
+chercherait à provoquer des détours ; l'apprentissage de l'Isolation Forest sur des traces
+nominales réelles plutôt que synthétiques ; la répartition des flux sur plusieurs chemins pour
+limiter le coût en latence ; et un plan de contrôle répliqué pour supprimer le point unique de
+défaillance.

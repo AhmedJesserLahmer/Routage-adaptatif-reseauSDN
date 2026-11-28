@@ -1,0 +1,59 @@
+\section{Discussion}
+\label{sec:discussion}
+
+\paragraph{Ce que le risque apporte.}
+Comparée au routage de performance seul (S2), la stratégie sensible au risque (S3) gagne sur
+trois plans. Elle \emph{anticipe} : les indicateurs d'attaque (SYN sans réponse, explosion de
+nouveaux flux, entropie des sources) signalent la zone dangereuse avant que la congestion ne la
+rende coûteuse, et la réaction est sept fois plus rapide en E2. Elle est \emph{stable} : une fois
+le risque mémorisé, le chemin exposé reste pénalisé pendant toute l'attaque. S2, lui, voit le lien
+attaqué se libérer dès qu'il le quitte et y revient, d'où deux fois plus de décisions, des pertes
+UDP et une charge de contrôle accrue. Enfin, elle \emph{oublie} de façon contrôlée : la demi-vie
+fixe la durée de l'évitement, au lieu de laisser le bruit des mesures décider du retour.
+
+\paragraph{Le coût en latence.}
+L'évitement a un prix structurel : dans notre topologie, le chemin sain est 2,4 fois plus long en
+propagation, et la cible du dossier (latence $\le +30\,\%$) ne pouvait pas être atteinte par un
+routage à chemin unique. Deux leviers existent. Le premier est le poids $\kappa$, qui règle
+l'arbitrage entre risque et performance. Le second est un partage multi-chemins, qui garderait
+une part du trafic sur le chemin court tant que le risque reste modéré. Notons que la latence plus
+faible de S1 sous attaque est trompeuse : la file de $s_2s_3$ rejette les paquets au lieu de les
+retarder, et la perte de débit TCP en est la contrepartie.
+
+\paragraph{Leçons d'implémentation.}
+Trois des raffinements de la \cref{sec:refinements} corrigent des défauts qui n'apparaissaient pas
+sur le papier. Ils illustrent l'écart entre un modèle de coût et son comportement en boucle
+fermée. L'agrégation par commutateur pénalisait la victime elle-même. Le repli non pénalisé
+déversait le trafic suspect sur les liens sains. Enfin, l'évaluation sur un instantané commun
+produisait l'oscillation grégaire décrite dès 1989 pour l'ARPANET~\cite{khanna1989arpanet}.
+L'hystérésis $(\theta, T_\text{dwell})$ borne la fréquence des oscillations sans en supprimer la
+cause ; seule la prise en compte de la charge propre du flux l'élimine. Le scénario E1 montre
+qu'une indécision subsiste entre deux chemins de secours quasi équivalents. Une hystérésis
+relative au meilleur chemin alternatif, et non au seul chemin courant, la réduirait.
+
+\paragraph{Validité des mesures.}
+Les délais sont mesurés depuis le contrôleur par sondes. Même calibrés, ils restent entachés
+d'un bruit d'environ \SI{1,5}{ms}, faible devant les délais Netem mais non négligeable pour les
+liens courts. Les pertes ont une résolution de 1\,\%, ce qui retarde la détection de la
+dégradation de E1. Le banc partage les cœurs du poste avec le contrôleur : les débits absolus ne
+sont pas transposables à du matériel réel, mais les comparaisons entre stratégies, mesurées dans
+des conditions identiques et répétées, le sont. Enfin, l'Isolation Forest est entraîné sur des
+vecteurs nominaux synthétiques. Il confirme la règle sans la contredire, mais un entraînement sur
+des traces réelles serait plus convaincant.
+
+\paragraph{Sécurité de l'approche.}
+Un score de risque piloté par le trafic peut lui-même être attaqué. Un adversaire qui injecte un
+trafic anormal sur un chemin sain peut forcer les flux légitimes vers un chemin qu'il contrôle
+ou qu'il sature. L'exclusion par seuil amplifie cet effet. Le plafonnement de l'influence d'un
+seul indicateur (aucun ne suffit à dépasser $R_\text{max}$), le confinement du trafic suspect et
+la journalisation horodatée de chaque décision en limitent la portée sans l'annuler ; ce scénario
+d'attaque reste à évaluer. Le plan de contrôle est protégé par le réseau de gestion isolé, le
+meter sur les Packet-In et l'authentification de l'API, mais le contrôleur unique demeure un point
+unique de défaillance.
+
+\paragraph{Passage à l'échelle.}
+Le coût par période est dominé par la collecte, qui croît avec le nombre de ports, et par les
+sondes, qui croissent avec le nombre de liens. Le calcul de chemin, mis en cache par couple
+d'extrémités pour les flux sans débit mesuré, est négligeable à cette échelle : la boucle de contrôle dure moins d'une milliseconde au repos
+(métrique \texttt{controller\_loop\_seconds}). Sur un réseau plus grand, il faudrait échantillonner les sondes et
+déléguer l'évaluation prédictive aux seuls flux volumineux.

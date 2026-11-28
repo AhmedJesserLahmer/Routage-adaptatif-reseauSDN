@@ -1,0 +1,50 @@
+\section{Introduction}
+\label{sec:intro}
+
+Les réseaux définis par logiciel séparent le plan de contrôle du plan de données : un contrôleur
+logiquement centralisé possède une vue globale de la topologie et programme les commutateurs
+par OpenFlow~\cite{mckeown2008openflow,kreutz2015sdn}. Cette centralisation permet de calculer
+des chemins selon des métriques riches (délai, bande passante disponible, pertes) et a nourri
+de nombreux travaux d'ingénierie de trafic~\cite{akyildiz2014te,egilmez2012openqos}.
+Elle a en revanche une faiblesse : le calcul de chemin ignore la sécurité. Un lien traversé par
+un flooding, ou un commutateur exposé à un trafic anormal, reste choisi tant que ses métriques de
+performance restent acceptables, et un routage purement réactif à la charge ne s'en écarte
+qu'une fois la dégradation subie par les utilisateurs légitimes.
+
+\paragraph{Problématique.}
+Comment intégrer une estimation dynamique du risque des nœuds et des liens dans le calcul de
+chemin d'un contrôleur SDN, de façon à éviter progressivement les zones à risque sans dégrader
+excessivement la performance, ni pénaliser indéfiniment un chemin après une alerte ponctuelle ?
+
+\paragraph{Objectifs.}
+Le dossier de conception fixe cinq objectifs : (O1) un réseau SDN de référence dont le routage
+dépend du délai, de la bande passante disponible et des pertes ; (O2) un score de risque
+$R\in[0,1]$ simple et explicable par lien et par nœud ; (O3) l'intégration de ce risque au coût
+de routage ; (O4) sa décroissance temporelle ; (O5) l'évaluation sous flooding contrôlé et la
+comparaison au routage classique.
+
+\paragraph{Contributions.}
+Ce rapport décrit la réalisation complète de ce dossier et en tire les enseignements :
+\begin{itemize}
+  \item \textbf{RiskRouter}, une application Ryu modulaire (découverte, collecte, moteur de risque,
+        calcul de chemin, gestion des règles, exportation) dont chaque décision est journalisée et
+        dont chaque score est décomposable en contributions d'indicateurs (\cref{sec:archi}) ;
+  \item un \textbf{modèle de coût} multiplicatif $C=C_\text{perf}(1+\kappa R_\text{eff})$ avec
+        exclusion au-delà de $R_\text{max}$, décroissance à demi-vie et règle d'hystérésis
+        (\cref{sec:model}) ;
+  \item des \textbf{raffinements} apparus à l'implémentation : l'imputation des indicateurs
+        aux ports traversés plutôt qu'au commutateur, et l'exemption du risque nœud des commutateurs
+        d'extrémité d'un flux, sans lesquels le commutateur de la victime rend tout chemin
+        \guil{dangereux} ; une \textbf{évaluation prédictive de la charge} par flux, qui supprime
+        l'oscillation grégaire observée en conditions nominales ; et une \textbf{mesure de délai
+        calibrée} par sonde en boucle locale ;
+  \item un \textbf{banc d'essai reproductible} (quatre conteneurs, une commande par étape) et une
+        \textbf{campagne} de 5 scénarios $\times$ 3 stratégies $\times$ 5 répétitions, analysée avec
+        intervalles de confiance à 95\,\% (\cref{sec:method,sec:results}).
+\end{itemize}
+
+\paragraph{Plan.}
+La \cref{sec:related} situe le travail. La \cref{sec:model} formalise le coût et le risque.
+La \cref{sec:archi} présente l'architecture et l'implémentation. Les
+\cref{sec:method,sec:results} décrivent la méthodologie et les résultats, discutés en
+\cref{sec:discussion} avant de conclure en \cref{sec:conclusion}.
