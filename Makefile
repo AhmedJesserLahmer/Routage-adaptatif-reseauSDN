@@ -4,6 +4,7 @@ COMPOSE := COMPOSE_PARALLEL_LIMIT=1 docker compose
 REPS ?= 5
 SCENARIO ?= all
 STRATEGY ?= all
+DEMO_STRATEGY ?= risk
 
 .PHONY: help check build up down status logs cli smoke test campaign demo analyze report clean
 
@@ -41,8 +42,8 @@ smoke:           ## Test de fumée : découverte + connectivité
 test:            ## Tests unitaires et couverture
 	docker exec -w /app risk-controller python -m pytest --cov=riskrouter --cov-report=term-missing -p no:cacheprovider
 
-demo:            ## Démonstration courte : E2 avec la stratégie risque
-	docker exec risk-lab sh -c 'rm -rf /results/demo && python3 /lab/campaign.py --scenario E2 --strategy risk --out /results/demo'
+demo:            ## Démonstration courte : E2 (DEMO_STRATEGY=risk par défaut, hop pour partir de S1)
+	docker exec risk-lab sh -c 'rm -rf /results/demo && python3 /lab/campaign.py --scenario E2 --strategy $(DEMO_STRATEGY) --out /results/demo'
 
 campaign:        ## Campagne complète (SCENARIO=all STRATEGY=all REPS=5)
 	docker exec risk-lab python3 /lab/campaign.py --scenario $(SCENARIO) --strategy $(STRATEGY) --reps $(REPS) --out /results/raw

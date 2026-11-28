@@ -17,7 +17,7 @@ Ce document explique **pas à pas** comment installer, déployer, exécuter et t
 | Livrable | Emplacement |
 |----------|-------------|
 | Readme d'installation et d'exécution | ce fichier (`README.md`) |
-| Vidéo d'installation et de démonstration (8 min, MP4 1280×720) | `video/demo.mp4` |
+| Vidéo d'installation et de démonstration (9 min, MP4 1280×720) | `video/demo.mp4` |
 | Implémentation | `controller/`, `lab/`, `monitoring/`, `docker-compose.yml`, `Makefile` |
 | Rapport scientifique (article IEEE deux colonnes, 12 pages, texte en noir, LaTeX + PDF) | `report/rapport.pdf` (sources : `report/rapport.tex`, `report/sections/`) |
 | Données de la campagne (75 exécutions) | `results/summary.json`, `results/runs.csv`, `results/raw_runs.tar.xz` |
@@ -216,6 +216,13 @@ mininet> h1 ping -c 3 srv
 
 ### 5.1 Tableau de bord web (`http://localhost:8080/ui/`)
 
+Thème sombre « Graphite & lime » (un seul accent néon), logo « Sonde » (`controller/web/logo.svg` :
+arcs de mesure du risque et route active), animations discrètes (flux qui circulent, commutateurs
+exclus qui pulsent).
+
+* **Bannière** : stratégie active, son icône et sa règle (S1 hop-count : plus court chemin en sauts,
+  ignore le risque ; S2 performance : délai, bande passante, pertes ; S3 risque : coût de performance
+  pondéré par le risque, lien exclu si R ≥ R_max).
 * **Topologie et risque** : couleur des liens selon `R_eff` (vert < 0,2 ; orange ; rouge ≥ `R_max`,
   pointillés = lien exclu), risque de chaque commutateur, chemins courants des flux h1, h2, h3.
 * **Indicateurs clés** : stratégie active, risque de s2, liens exclus, reroutages.
@@ -223,7 +230,8 @@ mininet> h1 ping -c 3 srv
   (z1…z5, Isolation Forest) au score brut.
 * **Journal des reroutages** : heure, flux, nouveau chemin, motif (`risque`, `performance`,
   `panne`) et gain de coût.
-* **Changer de stratégie** : choisir S1/S2/S3, saisir le jeton API, « Appliquer ».
+* **Changer de stratégie** : dans la bannière, choisir S1/S2/S3, saisir le jeton API, « Appliquer »
+  ou Entrée (sans jeton : refus 401, tentative journalisée).
 
 ### 5.2 Grafana (`http://localhost:3000`)
 
@@ -268,6 +276,8 @@ reroutage, volume OpenFlow.
 ```bash
 # démonstration rapide (≈ 2 min) : E2 avec la stratégie sensible au risque
 make demo
+# même scénario en partant de S1 (hop-count), pour activer S3 à la main depuis le tableau de bord
+make demo DEMO_STRATEGY=hop
 
 # campagne complète : 5 scénarios × 3 stratégies × 5 répétitions (≈ 3 h)
 make campaign
@@ -369,13 +379,17 @@ docker image rm risk-sdn/controller:1.0 risk-sdn/lab:1.0   # supprime les images
 ## 12. Régénérer la vidéo de démonstration
 
 La vidéo est produite par des segments Playwright (`video/segments/*.js`) exécutés par l'outil
-`browser_run_code` du serveur Playwright MCP, qui enregistre des captures horodatées dans
-`video/work/`, puis assemblée par ffmpeg :
+`browser_run_code` du serveur Playwright MCP. Le screencast de Chrome (jusqu'à 60 i/s) est envoyé à
+`video/frame_server.py`, qui écrit les images horodatées dans `video/work/` ; ffmpeg les assemble
+ensuite en MP4 à 60 i/s. Les fonctions communes (`_helpers.js`) ajoutent les fondus entre les pages, la frappe
+caractère par caractère, le badge de la touche Entrée, le curseur animé (onde au clic) et
+l'encadré qui montre le résultat de chaque action.
 
 ```bash
 python3 video/build_segments.py      # assemble chaque segment avec les fonctions communes
-# exécuter video/work/01_intro.js … 06_results.js avec browser_run_code (fenêtre 1280×720),
-# ttyd sur 127.0.0.1:7681 et un serveur statique sur 127.0.0.1:8090 à la racine du dépôt
+python3 video/frame_server.py &      # réception des images sur 127.0.0.1:8099
+# ttyd sur 127.0.0.1:7681 et un serveur statique sur 127.0.0.1:8090 à la racine du dépôt,
+# puis exécuter video/work/01_intro.js … 06_results.js avec browser_run_code (fenêtre 1280×720)
 ./video/make_video.sh                # -> video/demo.mp4
 ```
 
