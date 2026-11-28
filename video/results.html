@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Résultats – campagne S1 / S2 / S3</title>
+<style>
+  body { margin: 0; background: #0f1419; color: #e6edf3; font-family: "Inter", "Segoe UI", system-ui, sans-serif; }
+  header { padding: 18px 32px 6px; }
+  h1 { margin: 0; font-size: 24px; }
+  p.sub { color: #8b98a5; margin: 4px 0 0; }
+  .view { display: none; padding: 10px 32px 80px; }
+  .view.on { display: block; }
+  .fig { background: #fff; border-radius: 8px; padding: 10px; text-align: center; }
+  .fig img { max-width: 100%; max-height: 560px; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 15px; margin-top: 10px; }
+  th, td { padding: 7px 10px; border-bottom: 1px solid #26313d; text-align: right; }
+  th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
+  th { color: #8b98a5; font-weight: 500; }
+  tr.risk td { color: #ff8a80; font-weight: 600; }
+</style>
+</head>
+<body>
+<header><h1 id="title">Résultats</h1><p class="sub" id="sub"></p></header>
+<section class="view" id="table"><table id="tbl"><thead><tr>
+  <th>Scénario</th><th>Stratégie</th><th>Débit légitime (% réf.)</th><th>RTT h1 (ms)</th><th>Pertes UDP (%)</th>
+  <th>Dispo. HTTP (%)</th><th>Détection (s)</th><th>Réaction (s)</th><th>Contrôle (%)</th></tr></thead><tbody></tbody></table></section>
+<section class="view" id="e2"><div class="fig"><img src="/results/fig_e2_timeseries.png" alt="E2"></div></section>
+<section class="view" id="bars"><div class="fig"><img src="/results/fig_bars.png" alt="barres"></div></section>
+<section class="view" id="e4"><div class="fig"><img src="/results/fig_e4_decay.png" alt="E4"></div></section>
+<section class="view" id="e3"><div class="fig"><img src="/results/fig_e3_timeseries.png" alt="E3"></div></section>
+<script>
+const T = {
+  table: ["Synthèse des 75 exécutions", "moyenne ± IC 95 % sur 5 répétitions"],
+  e2: ["E2 – flooding : débit et RTT de h1", "S1 subit l'attaque ; S3 reroute en moins d'une seconde"],
+  bars: ["Comparaison par scénario", "débit légitime, RTT et pertes UDP (IC 95 %)"],
+  e4: ["E4 – décroissance du risque après l'attaque", "R(t) = max(r, R·e^(−λΔt)), T½ = 60 s"],
+  e3: ["E3 – panne du lien s4–s5 pendant l'attaque", "reroutage immédiat (motif « panne »)"],
+};
+const LAB = { hop: "S1 hop-count", perf: "S2 performance", risk: "S3 risque" };
+function show() {
+  const id = (location.hash || "#table").slice(1);
+  document.querySelectorAll(".view").forEach(v => v.classList.toggle("on", v.id === id));
+  document.getElementById("title").textContent = T[id][0];
+  document.getElementById("sub").textContent = T[id][1];
+}
+const f = (v, ci, s = 1, d = 1) => v === null || v === undefined ? "–" :
+  (v * s).toFixed(d) + (ci ? " ± " + (ci * s).toFixed(d) : "");
+fetch("/results/summary.json").then(r => r.json()).then(rows => {
+  document.querySelector("#tbl tbody").innerHTML = rows.map(a => `<tr class="${a.strategy}">
+    <td>${a.scenario}</td><td>${LAB[a.strategy]}</td><td>${f(a.tput_ratio, a.tput_ratio_ci, 100)}</td>
+    <td>${f(a.rtt, a.rtt_ci)}</td><td>${f(a.udp_loss, a.udp_loss_ci, 1, 2)}</td>
+    <td>${f(a.availability, a.availability_ci, 100)}</td><td>${f(a.detection_s, a.detection_s_ci)}</td>
+    <td>${f(a.reaction_s, a.reaction_s_ci)}</td><td>${f(a.overhead, a.overhead_ci, 100, 2)}</td></tr>`).join("");
+});
+addEventListener("hashchange", show); show();
+</script>
+</body>
+</html>
