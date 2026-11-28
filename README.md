@@ -19,7 +19,7 @@ Ce document explique **pas à pas** comment installer, déployer, exécuter et t
 | Readme d'installation et d'exécution | ce fichier (`README.md`) |
 | Vidéo d'installation et de démonstration (8 min, MP4 1280×720) | `video/demo.mp4` |
 | Implémentation | `controller/`, `lab/`, `monitoring/`, `docker-compose.yml`, `Makefile` |
-| Rapport scientifique (article IEEE deux colonnes, 12 pages, noir et blanc, LaTeX + PDF) | `report/rapport.pdf` (sources : `report/rapport.tex`, `report/sections/`) |
+| Rapport scientifique (article IEEE deux colonnes, 12 pages, texte en noir, LaTeX + PDF) | `report/rapport.pdf` (sources : `report/rapport.tex`, `report/sections/`) |
 | Données de la campagne (75 exécutions) | `results/summary.json`, `results/runs.csv`, `results/raw_runs.tar.xz` |
 
 ### Résultats principaux (stratégie S3, scénario E2 – flooding, 5 répétitions)
