@@ -141,9 +141,9 @@ def aggregate(rows):
 def fmt(m, ci, scale=1.0, d=1, pct=False):
     if m is None:
         return "--"
-    s = "%.*f" % (d, m * scale)
+    s = ("%.*f" % (d, m * scale)).replace(".", "{,}")
     if ci:
-        s += r" $\pm$ %.*f" % (d, ci * scale)
+        s += r" $\pm$ " + ("%.*f" % (d, ci * scale)).replace(".", "{,}")
     return s + (r"\,\%" if pct else "")
 
 
@@ -181,6 +181,13 @@ def latex_tables(agg, path):
     lines.append(r"\end{tabular}")
     with open(path, "w") as fh:
         fh.write("\n".join(lines) + "\n")
+    # deux fichiers séparés pour le rapport (un flottant par tableau)
+    text = "\n".join(lines[1:])
+    first, second = text.split("\n\n", 1)
+    base = os.path.splitext(path)[0]
+    for suffix, part in (("_perf", first), ("_time", second)):
+        with open(base + suffix + ".tex", "w") as fh:
+            fh.write(part.strip() + "\n")
 
 
 def figures(runs, agg, outdir):
@@ -221,7 +228,7 @@ def figures(runs, agg, outdir):
         axes[1].set_ylabel("RTT h1→srv (ms)")
         axes[1].set_yscale("log")
         axes[1].set_xlabel("Temps (s)")
-        axes[0].legend(loc="lower left", ncol=3, fontsize=8)
+        axes[0].legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=3, fontsize=8, frameon=False)
         fig.tight_layout()
         for ext in ("png", "pdf"):
             fig.savefig(os.path.join(outdir, "fig_%s_timeseries.%s" % (sc.lower(), ext)))
@@ -272,6 +279,8 @@ def figures(runs, agg, outdir):
         ax.set_title(title, fontsize=9)
         if key == "rtt":
             ax.set_yscale("log")
+        else:
+            ax.set_ylim(bottom=0)
     axes[0].legend(fontsize=7, loc="lower left")
     fig.tight_layout()
     for ext in ("png", "pdf"):
