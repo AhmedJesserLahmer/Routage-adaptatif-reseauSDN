@@ -59,7 +59,7 @@ def main():
         stat("Liens exclus", "sum(link_excluded)", 12, 0, decimals=0,
              thresholds=[{"color": "green", "value": None}, {"color": "red", "value": 1}]),
         stat("Stratégie (1=risk)", 'routing_strategy{strategy="risk"}', 16, 0, decimals=0),
-        stat("Alertes no_safe_path", "no_safe_path_total", 20, 0, decimals=0),
+        stat("Alertes no_safe_path (cumul)", "no_safe_path_total", 20, 0, decimals=0),
         ts("Risque des nœuds R_v", [("node_risk", "{{switch}}")], 0, 4, 12, 9, max_=1, thresholds=RISK_STEPS),
         ts("Risque effectif des liens R_eff", [("link_risk", None)], 12, 4, 12, 9, max_=1, thresholds=RISK_STEPS),
         ts("Indicateurs normalisés de s2", [('risk_indicator{switch="s2"}', "{{indicator}}")], 0, 13, 12, 8, max_=1),

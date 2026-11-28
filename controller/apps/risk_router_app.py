@@ -798,10 +798,11 @@ class RiskRouter(app_manager.RyuApp):
         strategy = self.params.strategy
 
         score_rows = []
+        ends = self.access_switches()
         for lid, st in self.paths.links.items():
             perf = self.paths.perf(lid)
-            r_eff = self.paths.r_eff(lid)
-            cost = self.paths.link_cost(lid)
+            r_eff = self.paths.r_eff(lid, ends)
+            cost = self.paths.link_cost(lid, endpoints=ends)
             self.metrics.publish_link(st, cost, perf, r_eff, r_eff >= self.params.r_max)
             worst = max((st.src, st.dst), key=lambda k: self.risk.port_r(*k))
             raw = max(self.risk.port_raw.get(st.src, (0,))[0], self.risk.port_raw.get(st.dst, (0,))[0])
@@ -889,10 +890,20 @@ class RiskRouter(app_manager.RyuApp):
         self.journal.purge_series()
         self.journal.event("reset", "état remis à zéro")
 
+    def access_switches(self):
+        """Commutateurs d'accès (au moins un hôte rattaché) : extrémités possibles d'un flux."""
+        return tuple({h.dpid for h in self.hosts.values()})
+
     def link_view(self, st):
+        """Vue d'un lien pour l'API et l'interface.
+
+        `risk` est le risque effectif vu par un flux entre hôtes : le risque nœud des
+        commutateurs d'accès (extrémités possibles, éq. 5.6) n'est pas imputé, celui des
+        commutateurs de transit l'est. `risk_link` est le risque propre du lien."""
         lid = st.id
-        r_eff = self.paths.r_eff(lid)
-        cost = self.paths.link_cost(lid)
+        ends = self.access_switches()
+        r_eff = self.paths.r_eff(lid, ends)
+        cost = self.paths.link_cost(lid, endpoints=ends)
         d = st.to_dict()
         d.update({
             "risk": round(r_eff, 4),

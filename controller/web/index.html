@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RiskRouter – Routage SDN sensible au risque</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="/ui/style.css">
 </head>
 <body>
@@ -37,7 +38,7 @@
       <div class="legend">
         <span><i class="sw ok"></i>R &lt; 0,2</span>
         <span><i class="sw warn"></i>0,2 – 0,8</span>
-        <span><i class="sw bad"></i>≥ R<sub>max</sub> (exclu)</span>
+        <span title="risque effectif vu par un flux entre hôtes : un commutateur de transit à risque contamine ses liens"><i class="sw bad"></i>≥ R<sub>max</sub> (exclu)</span>
         <span><i class="ln h1"></i>h1</span><span><i class="ln h2"></i>h2</span><span><i class="ln h3"></i>h3</span>
       </div>
     </div>
@@ -56,12 +57,6 @@
     <div id="explain"></div>
   </section>
 
-  <section class="card wide">
-    <div class="card-head"><h2>État des liens</h2><span class="hint" id="links-t"></span></div>
-    <div class="table-wrap"><table id="links">
-      <thead><tr><th>Lien</th><th>Délai (ms)</th><th>Dispo (Mbit/s)</th><th>Pertes</th><th>Risque R<sub>eff</sub></th><th>C<sub>perf</sub></th><th>Coût C</th></tr></thead>
-      <tbody></tbody></table></div>
-  </section>
 
   <section class="card">
     <div class="card-head"><h2>Flux légitimes</h2><span class="hint" id="flows-count"></span></div>
@@ -71,6 +66,12 @@
   <section class="card">
     <div class="card-head"><h2>Journal des reroutages</h2></div>
     <div class="table-wrap"><table id="decisions"><thead><tr><th>Heure</th><th>Flux</th><th>Nouveau chemin</th><th>Motif</th><th>Gain</th></tr></thead><tbody></tbody></table></div>
+  </section>
+  <section class="card wide">
+    <div class="card-head"><h2>État des liens</h2><span class="hint" id="links-t"></span></div>
+    <div class="table-wrap"><table id="links">
+      <thead><tr><th>Lien</th><th>Délai (ms)</th><th>Dispo (Mbit/s)</th><th>Pertes</th><th>Risque R<sub>eff</sub></th><th>C<sub>perf</sub></th><th>Coût C</th></tr></thead>
+      <tbody></tbody></table></div>
   </section>
 </main>
 <footer>API : <code>/api/v1</code> · métriques : <code>:8000/metrics</code> · Grafana : <code>:3000</code></footer>
