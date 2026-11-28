@@ -12,6 +12,32 @@ contrôlé, tout en restant comparable au routage classique.
 
 Ce document explique **pas à pas** comment installer, déployer, exécuter et tester la solution.
 
+## Livrables
+
+| Livrable | Emplacement |
+|----------|-------------|
+| Readme d'installation et d'exécution | ce fichier (`README.md`) |
+| Vidéo d'installation et de démonstration (8 min, MP4 1280×720) | `video/demo.mp4` |
+| Implémentation | `controller/`, `lab/`, `monitoring/`, `docker-compose.yml`, `Makefile` |
+| Rapport scientifique (19 pages, LaTeX + PDF) | `report/rapport.pdf` (sources : `report/rapport.tex`, `report/sections/`) |
+| Données de la campagne (75 exécutions) | `results/summary.json`, `results/runs.csv`, `results/raw_runs.tar.xz` |
+
+### Résultats principaux (stratégie S3, scénario E2 – flooding, 5 répétitions)
+
+| Indicateur | Cible du dossier | Mesure |
+|------------|------------------|--------|
+| Débit des flux légitimes | ≥ 80 % du nominal | 105,9 ± 1,8 % |
+| Pertes UDP | < 2 % | 0,00 % |
+| Disponibilité HTTP | ≥ 99 % | 99,8 % |
+| Détection (R_s2 ≥ R_max) | < 6 s | 4,2 ± 1,0 s |
+| Réaction (premier reroutage) | < 5 s | 2,2 ± 1,5 s |
+| Récupération (R < 0,2, scénario E4) | ≈ 140 s | 140,8 ± 8,5 s |
+| Surcharge de contrôle | < 5 % du canal | 0,82 % |
+| Latence | ≤ +30 % | +162 % (non atteint : le seul chemin sain est 2,4 fois plus long) |
+
+En comparaison, le routage au nombre de sauts (S1) ne conserve que 60 % du débit du client exposé h1,
+et le routage de performance seul (S2) réagit en 15 s avec deux fois plus de reroutages.
+
 ---
 
 ## Sommaire
@@ -27,7 +53,8 @@ Ce document explique **pas à pas** comment installer, déployer, exécuter et t
 9. [API REST](#9-api-rest)
 10. [Dépannage](#10-dépannage)
 11. [Arrêt et nettoyage](#11-arrêt-et-nettoyage)
-12. [Arborescence du dépôt](#12-arborescence-du-dépôt)
+12. [Régénérer la vidéo de démonstration](#12-régénérer-la-vidéo-de-démonstration)
+13. [Arborescence du dépôt](#13-arborescence-du-dépôt)
 
 ---
 
@@ -83,7 +110,7 @@ Modules du contrôleur (`controller/`) :
 |-----------------------------|---------------------------------------------------------------------------------------|
 | Système                     | Linux 64 bits (testé : Ubuntu 26.04 avec Docker Desktop 4.x ; Ubuntu 22.04 avec Docker Engine) |
 | Docker                      | ≥ 24, avec **Docker Compose v2** (`docker compose version`)                           |
-| Mémoire allouée à Docker    | ≥ 3 Go (le laboratoire complet utilise environ 600 Mo en fonctionnement)             |
+| Mémoire allouée à Docker    | 3 Go recommandés pour la construction des images ; 2 Go suffisent à l'exécution (environ 700 Mo utilisés) |
 | Processeur                  | 4 cœurs recommandés                                                                   |
 | Module noyau                | `openvswitch` (intégré au noyau de Docker Desktop ; `sudo modprobe openvswitch` sous Docker Engine natif) |
 | Ports libres sur l'hôte     | 8080, 8000, 9090, 3000                                                                |
@@ -181,7 +208,7 @@ mininet> h1 ping -c 3 srv
 | Métriques               | `curl -s localhost:8000/metrics \| grep link_risk`     | Une série par lien                      |
 | Prometheus              | <http://localhost:9090/targets>                         | Cible `risk-router` à l'état **UP**     |
 | Grafana                 | <http://localhost:3000> (admin / mot de passe de `.env`) | Dossier « SDN sensible au risque » avec 3 tableaux de bord |
-| Tests unitaires         | `make test`                                             | 57 tests réussis, couverture ≥ 70 %     |
+| Tests unitaires         | `make test`                                             | 59 tests réussis, couverture ≥ 70 %     |
 
 ---
 
@@ -261,7 +288,7 @@ interrompue reprend où elle s'était arrêtée (les fichiers existants sont con
 make test
 ```
 
-57 tests `pytest` couvrent le modèle de coût, le Risk Engine (normalisation, décroissance,
+59 tests `pytest` couvrent le modèle de coût, le Risk Engine (normalisation, décroissance,
 explicabilité, mode dégradé de l'Isolation Forest), le Path Computer (stratégies, exclusion,
 repli, pannes, hystérésis), la validation des paramètres, le journal SQLite et l'exporter.
 Couverture mesurée : 98 % du paquet `riskrouter` (Risk Engine 99 %, Path Computer 96 %).
@@ -339,7 +366,20 @@ docker image rm risk-sdn/controller:1.0 risk-sdn/lab:1.0   # supprime les images
 
 ---
 
-## 12. Arborescence du dépôt
+## 12. Régénérer la vidéo de démonstration
+
+La vidéo est produite par des segments Playwright (`video/segments/*.js`) exécutés par l'outil
+`browser_run_code` du serveur Playwright MCP, qui enregistre des captures horodatées dans
+`video/work/`, puis assemblée par ffmpeg :
+
+```bash
+python3 video/build_segments.py      # assemble chaque segment avec les fonctions communes
+# exécuter video/work/01_intro.js … 06_results.js avec browser_run_code (fenêtre 1280×720),
+# ttyd sur 127.0.0.1:7681 et un serveur statique sur 127.0.0.1:8090 à la racine du dépôt
+./video/make_video.sh                # -> video/demo.mp4
+```
+
+## 13. Arborescence du dépôt
 
 ```
 .
@@ -359,7 +399,7 @@ docker image rm risk-sdn/controller:1.0 risk-sdn/lab:1.0   # supprime les images
 │   ├── campaign.py                    scénarios E0–E4
 │   └── analyze.py                     indicateurs, IC 95 %, figures
 ├── monitoring/                        Prometheus et Grafana (provisionnement)
-├── results/                           synthèses de campagne (summary.json, tables.tex, figures)
+├── results/                           synthèse de campagne (summary.json, runs.csv, tables, figures, raw_runs.tar.xz)
 ├── report/                            rapport scientifique LaTeX (rapport.pdf)
 └── video/                             démonstration (demo.mp4) et scripts d'enregistrement
 ```

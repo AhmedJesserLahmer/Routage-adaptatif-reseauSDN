@@ -51,7 +51,7 @@ analyze:         ## Indicateurs, IC à 95 %, tables LaTeX et figures (results/)
 	docker exec risk-lab python3 /lab/analyze.py --raw /results/raw --out /results
 
 report:          ## Compile le rapport LaTeX (report/rapport.pdf)
-	cd report && pdflatex -interaction=nonstopmode rapport.tex >/dev/null && pdflatex -interaction=nonstopmode rapport.tex >/dev/null && echo "report/rapport.pdf"
+	cd report && pdflatex -interaction=nonstopmode rapport.tex >/dev/null && bibtex rapport >/dev/null && pdflatex -interaction=nonstopmode rapport.tex >/dev/null && pdflatex -interaction=nonstopmode rapport.tex >/dev/null && echo "report/rapport.pdf"
 
 clean:           ## Nettoie Mininet et l'état local (journal, résultats bruts conservés)
 	-docker exec risk-lab mn -c
