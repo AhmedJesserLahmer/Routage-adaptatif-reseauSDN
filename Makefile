@@ -14,8 +14,8 @@ check:           ## Vérifie les prérequis (Docker, compose, module openvswitch
 	@./scripts/check_prereqs.sh
 
 build:           ## Construit les images (un service à la fois)
-	$(COMPOSE) build --parallel 1 controller
-	$(COMPOSE) build --parallel 1 lab
+	$(COMPOSE) build controller
+	$(COMPOSE) build lab
 
 up:              ## Démarre contrôleur, laboratoire, Prometheus et Grafana
 	@mkdir -p data results
@@ -42,7 +42,7 @@ test:            ## Tests unitaires et couverture
 	docker exec -w /app risk-controller python -m pytest --cov=riskrouter --cov-report=term-missing -p no:cacheprovider
 
 demo:            ## Démonstration courte : E2 avec la stratégie risque
-	docker exec risk-lab python3 /lab/campaign.py --scenario E2 --strategy risk --out /results/demo
+	docker exec risk-lab sh -c 'rm -rf /results/demo && python3 /lab/campaign.py --scenario E2 --strategy risk --out /results/demo'
 
 campaign:        ## Campagne complète (SCENARIO=all STRATEGY=all REPS=5)
 	docker exec risk-lab python3 /lab/campaign.py --scenario $(SCENARIO) --strategy $(STRATEGY) --reps $(REPS) --out /results/raw

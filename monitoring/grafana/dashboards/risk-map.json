@@ -280,7 +280,7 @@
   },
   {
    "type": "stat",
-   "title": "Alertes no_safe_path",
+   "title": "Alertes no_safe_path (cumul)",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"

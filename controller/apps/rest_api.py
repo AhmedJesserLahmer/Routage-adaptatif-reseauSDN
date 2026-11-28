@@ -115,7 +115,7 @@ class RiskRestController(ControllerBase):
             return error(404, "not_found", "unknown link %s" % lid)
         worst = max((st.src, st.dst), key=lambda k: a.risk.port_r(*k))
         ex = a.risk.explain(*worst)
-        r_eff = a.paths.r_eff(lid)
+        r_eff = a.paths.r_eff(lid, a.access_switches())
         nr = a.risk.all_node_risks()
         return json_response({
             "link": lid, "t": time.time(),
