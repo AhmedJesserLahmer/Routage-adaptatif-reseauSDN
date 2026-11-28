@@ -19,3 +19,6 @@ video/work/
 results/*.log
 results/dev*/
 results/demo/
+results/aborted_v1/
+results/dev_an*/
+report/rapport.pdf
