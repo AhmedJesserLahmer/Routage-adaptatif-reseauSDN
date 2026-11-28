@@ -1,0 +1,70 @@
+\section{Méthodologie expérimentale}
+\label{sec:method}
+
+\subsection{Banc d'essai}
+
+Toutes les mesures sont réalisées sur un poste portable (12 cœurs logiques, 15\,Go de RAM) sous
+Ubuntu 26.04. Le banc tourne dans Docker Desktop avec une machine virtuelle limitée à 3\,Go
+(noyau 7.0, module \texttt{openvswitch} intégré), avec Mininet 2.3, Open vSwitch 2.17.12
+(datapath noyau), Ryu 4.34 sous Python 3.9, scikit-learn 1.3, Prometheus 2.53 et
+Grafana 10.4. La topologie est celle de la \cref{fig:topo}. Les liens entre commutateurs sont des
+\texttt{TCLink} (HTB et Netem) avec une file de 200 paquets, et les liens d'hôtes ne sont pas
+limités. Chaque exécution redémarre la topologie et remet à zéro l'état du contrôleur
+(\texttt{POST /reset}), puis attend la découverte complète (6 commutateurs, 14 liens orientés) et
+\SI{4}{s} de mesures initiales.
+
+\subsection{Trafic et scénarios}
+
+Le trafic légitime est constant et limité en débit, afin que le chemin de secours puisse
+l'absorber : h1 émet en TCP à \SI{30}{Mbit/s}, h2 en UDP à \SI{20}{Mbit/s} et h3 en TCP à
+\SI{30}{Mbit/s}, tous vers srv (iperf3). S'y ajoutent un ping h1$\to$srv à \SI{5}{Hz} et une
+requête HTTP h2$\to$srv toutes les \SI{0,5}{s} (délai maximal \SI{1}{s}). Le débit et les pertes
+sont relevés côté serveur à chaque seconde. Le flooding combine deux composantes bornées :
+\begin{itemize}
+  \item un flooding volumétrique UDP depuis a1 (\texttt{hping3 --udp -d 1000 -i u100}, environ
+        \num{10000} paquets/s, soit environ \SI{80}{Mbit/s}) qui sature $s_2s_3$ avec le trafic de h1 et h2 ;
+  \item un SYN flood à sources usurpées depuis a2 (\texttt{hping3 -S --rand-source -i u1000},
+        \num{1000} paquets/s vers le port 80), qui produit Packet-In, nouveaux flux à sources
+        variées et SYN sans réponse.
+\end{itemize}
+Les cinq scénarios de la \cref{tab:scenarios} reprennent la table 8.1 du dossier. Chacun est
+répété cinq fois pour chaque stratégie, soit 75 exécutions et environ trois heures de mesures.
+Nous rapportons la moyenne et la demi-largeur de l'intervalle de confiance à 95\,\%
+(loi de Student à quatre degrés de liberté).
+
+\begin{table}[t]
+\centering\small
+\caption{Scénarios d'évaluation (temps en secondes depuis le début du trafic légitime).}
+\label{tab:scenarios}
+\begin{tabularx}{\linewidth}{@{}llX@{}}
+\toprule
+Scénario & Durée & Description \\
+\midrule
+E0 – Nominal & 60 & trafic légitime seul \\
+E1 – Dégradation & 80 & Netem sur $s_2s_3$ à $t=20$ : délai porté à \SI{25}{ms} (+\SI{20}{ms}) et 2\,\% de pertes \\
+E2 – Flooding & 100 & flooding UDP (a1) et SYN usurpé (a2) de $t=20$ à $t=80$ \\
+E3 – Panne & 100 & E2 et coupure du lien $s_4s_5$ à $t=45$ \\
+E4 – Récupération & 240 & E2, puis observation de la décroissance jusqu'à $t=240$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Indicateurs}
+
+Les indicateurs reprennent la table 8.2 du dossier. Les fenêtres sont : la \emph{référence}
+$[5\,\mathrm{s},t_a)$ et la \emph{perturbation} $[t_a+8\,\mathrm{s},t_b)$, avec $t_a$ et $t_b$ le
+début et la fin de l'attaque ou de la dégradation.
+\begin{itemize}
+  \item \textbf{Débit relatif} : débit moyen pendant la perturbation rapporté à la référence de la
+        même exécution, moyenné sur h1, h2 et h3 ;
+  \item \textbf{RTT} et \textbf{pertes UDP} (h2, pertes côté serveur) pendant la perturbation ;
+  \item \textbf{disponibilité} : part des requêtes HTTP réussies sur toute l'exécution ;
+  \item \textbf{détection} : délai entre $t_a$ et le premier relevé où $R_{s_2}\ge R_\text{max}$
+        (relevé à \SI{1}{Hz}) ;
+  \item \textbf{réaction} : délai entre $t_a$ et la première décision de reroutage du flux h1 ;
+  \item \textbf{récupération} : délai entre $t_b$ et $R_{s_2}<0{,}2$, et \textbf{retour}, délai
+        entre $t_b$ et le retour de h1 sur $s_1s_2s_3$ ;
+  \item \textbf{surcharge de contrôle} : débit OpenFlow total (entrant et sortant, mesuré par
+        l'exporter) rapporté à un canal de \SI{100}{Mbit/s} ;
+  \item \textbf{stabilité} : nombre maximal de changements d'un même flux sur 10\,s.
+\end{itemize}

@@ -1,0 +1,244 @@
+\section{Architecture et implémentation}
+\label{sec:archi}
+
+\subsection{Vue d'ensemble}
+
+Le système adopte l'architecture centralisée propre au SDN : les commutateurs délèguent les
+décisions au contrôleur. Celui-ci est un \emph{monolithe modulaire}, une application Ryu unique
+dont les modules communiquent par événements et appels de méthodes. Une architecture en
+microservices a été écartée : elle aurait ajouté une latence réseau entre détection et routage,
+pour un bénéfice faible à l'échelle de six commutateurs. La supervision (Prometheus, Grafana)
+est découplée et fonctionne en mode \emph{pull} (\cref{fig:archi}).
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize,
+  mod/.style={draw=accent,fill=white,rounded corners=2pt,minimum width=23mm,minimum height=9mm,align=center},
+  sup/.style={mod,draw=black!45},
+  sw/.style={draw=black!50,fill=ok!12,rounded corners=2pt,minimum width=11mm,minimum height=6mm},
+  arr/.style={-{Latex[length=2mm]},black!60,thick},
+  lab/.style={fill=white,inner sep=1pt,font=\scriptsize},
+  title/.style={font=\scriptsize\bfseries,anchor=south west,inner sep=2pt}]
+% supervision
+\node[sup] (gr) at (6.4,4.4) {Grafana :3000};
+\node[sup] (pr) at (9.6,4.4) {Prometheus :9090};
+% plan de contrôle
+\node[mod] (td) at (0,1.9)  {Topology\\Discovery};
+\node[mod] (sc) at (3.2,1.9) {Stats\\Collector};
+\node[mod] (re) at (6.4,1.9) {Risk\\Engine};
+\node[mod] (ex) at (9.6,1.9) {Prometheus\\Exporter :8000};
+\node[mod] (db) at (0,0)    {Journal\\SQLite};
+\node[mod] (pc) at (3.2,0)  {Path\\Computer};
+\node[mod] (fm) at (6.4,0)  {Flow Manager\\(make-before-break)};
+\node[mod] (api) at (9.6,0) {API REST + UI\\:8080};
+% plan de données
+\foreach \i/\x in {1/0,2/1.92,3/3.84,4/5.76,5/7.68,6/9.6} \node[sw] (s\i) at (\x,-3.1) {s\i};
+\begin{scope}[on background layer]
+  \node[draw=black!25,fill=black!4,rounded corners=4pt,inner sep=6pt,fit=(pr)(gr)] (supbox) {};
+  \node[draw=accent!40,fill=accent!5,rounded corners=4pt,inner sep=7pt,fit=(td)(ex)(db)(api)] (cpbox) {};
+  \node[draw=ok!50!black!30,fill=ok!6,rounded corners=4pt,inner sep=7pt,fit=(s1)(s6)] (dpbox) {};
+\end{scope}
+\node[title] at (supbox.north west) {Supervision};
+\node[title] at (cpbox.north west) {Plan de contrôle – application Ryu RiskRouter (192.168.11.10)};
+\node[title,anchor=north west] at (dpbox.south west) {Plan de données – Open vSwitch / Mininet, OpenFlow 1.3 (canal de contrôle TCP 6653, hors bande)};
+% échanges internes
+\draw[arr] (td) -- node[lab,left,pos=0.45]{graphe} (pc);
+\draw[arr] (sc) -- node[lab,above=1pt]{mesures} (re);
+\draw[arr] (sc) -- node[lab,right]{$C_\text{perf}$} (pc);
+\draw[arr] (re) -- node[lab,pos=0.4]{$R$} (pc);
+\draw[arr] (pc) -- node[lab,above=1pt]{chemin} (fm);
+\draw[arr] (re) -- (ex);
+\draw[arr] (fm) to[bend left=18] node[lab,below]{décisions} (db);
+\draw[arr] (api) -- (fm);
+\draw[arr] (pr) -- node[lab,right]{scrape 2 s} (ex);
+\draw[arr] (gr) -- (pr);
+% échanges OpenFlow (TCP 6653, hors bande)
+\draw[arr,ok!45!black] ($(dpbox.north)+(-2.4,0)$) -- node[lab,left,align=right]{PACKET\_IN, LLDP,\\PORT/FLOW\_STATS} ($(cpbox.south)+(-2.4,0)$);
+\draw[arr,risk] ($(cpbox.south)+(2.6,0)$) -- node[lab,right,align=left]{FLOW\_MOD, METER\_MOD,\\PACKET\_OUT (sondes)} ($(dpbox.north)+(2.6,0)$);
+\end{tikzpicture}
+\caption{Architecture en trois plans. Les statistiques remontent du plan de données, les
+décisions descendent par FLOW\_MOD, les métriques sont tirées par Prometheus.}
+\label{fig:archi}
+\end{figure}
+
+Le déploiement repose sur quatre conteneurs Docker reliés par un réseau de gestion isolé
+$192.168.11.0/24$ : le contrôleur (\texttt{.10}), Prometheus (\texttt{.20}), Grafana
+(\texttt{.30}) et le laboratoire Mininet/Open vSwitch (\texttt{.40}, privilégié, datapath noyau).
+Le plan de données $10.11.0.0/24$ n'a aucune route vers ce réseau ni vers l'extérieur, de sorte
+que le flooding reste confiné et ne perturbe pas le canal de contrôle.
+
+\subsection{Modules}
+
+\paragraph{Topology Discovery.} La découverte LLDP de \texttt{ryu.topology} alimente un graphe
+\texttt{networkx}~\cite{hagberg2008networkx} orienté. Les ports n'appartenant à aucun lien sont des
+ports d'extrémité ; les hôtes y sont appris à partir de leurs requêtes ARP. Le contrôleur répond
+lui-même aux requêtes ARP dont la cible est connue (proxy ARP) et, sinon, réémet la requête sur
+les seuls ports d'extrémité : aucune inondation ne circule entre commutateurs, ce qui supprime
+tout risque de boucle sans arbre couvrant.
+
+\paragraph{Stats Collector.} Toutes les $\Delta t=\SI{2}{s}$, le contrôleur envoie à chaque
+commutateur un \texttt{OFPEchoRequest} horodaté, un \texttt{OFPPortStatsRequest} et un
+\texttt{OFPFlowStatsRequest} filtré par cookie sur les règles de comptage. Les différences de
+compteurs donnent les débits par port ; un écart négatif (remise à zéro) est ignoré et définit une
+nouvelle ligne de base. Délai et pertes sont mesurés par \emph{sondes} : dix trames d'EtherType
+\texttt{0x88B5} horodatées sont émises par \texttt{PACKET\_OUT} sur chaque lien et remontent par
+\texttt{PACKET\_IN} depuis le commutateur voisin. Le temps mesuré inclut le traitement du
+packet-out et du packet-in, de l'ordre de la milliseconde sous Mininet. Une première version,
+corrigée par le RTT d'écho, sous-estimait les délais de 1 à \SI{4}{ms}, car les échos étaient mis
+en file derrière les requêtes de statistiques. Nous calibrons donc chaque commutateur $X$ par trois
+sondes \emph{en boucle locale} (packet-out vers \texttt{OFPP\_CONTROLLER}), dont la médiane glissante
+$c_X$ mesure ce traitement sans lien :
+\begin{equation}
+  \hat d_{(u,v)}=\operatorname{médiane}\big(T_\text{retour}-T_\text{émission}\big)-\tfrac12(c_u+c_v).
+  \label{eq:probe}
+\end{equation}
+Les délais estimés se situent alors à $\pm\SI{1,5}{ms}$ des délais Netem imposés
+(\cref{tab:delays}). Le taux de pertes est la part des sondes non revenues sur une fenêtre
+glissante de dix périodes, soit une résolution de 1\,\%.
+
+\begin{table}[t]
+\centering\small
+\caption{Délais imposés et délais estimés au repos (sens aller), après calibration.}
+\label{tab:delays}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Lien & $s_6\!\to\!s_2$ & $s_1\!\to\!s_2$ & $s_2\!\to\!s_3$ & $s_1\!\to\!s_4$ & $s_4\!\to\!s_5$ & $s_2\!\to\!s_5$\\
+\midrule
+Netem (ms) & 2 & 5 & 5 & 8 & 8 & 10 \\
+Estimé (ms) & 0,9 & 4,9 & 4,5 & 8,7 & 5,3 & 11,2 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Risk Engine.} Il agrège par port les compteurs de la période (Packet-In, nouveaux flux et
+sources, SYN entrants), calcule $\tilde z$, les scores \cref{eq:raw}, la mémoire \cref{eq:decay}
+et les explications \cref{eq:explain}. L'Isolation Forest de scikit-learn~\cite{pedregosa2011sklearn}
+est entraîné au démarrage sur \num{3000} vecteurs nominaux synthétiques (débit variable, très peu de
+SYN, de Packet-In et de nouveaux flux) ou chargé depuis un fichier \texttt{joblib}.
+
+\paragraph{Path Computer.} Il pondère le graphe selon la stratégie active et exécute Dijkstra
+\cite{dijkstra1959}. Les arcs de coût infini sont masqués. Les $k=3$ meilleurs chemins
+(\texttt{shortest\_simple\_paths}) sont exposés par l'API. Les calculs sont mis en cache par
+couple (commutateur d'entrée, commutateur de sortie) à chaque période, de sorte que des milliers
+de flux suspects ne coûtent que quelques exécutions de Dijkstra.
+
+\paragraph{Flow Manager.} Les règles sont installées de l'aval vers l'amont, la règle d'entrée
+en dernier avec le drapeau \texttt{SEND\_FLOW\_REM} ; l'expiration (\texttt{idle\_timeout} de 30\,s)
+retire le flux de l'état. Le reroutage est \guil{make-before-break} (algorithme~\ref{alg:loop}) : le nouveau
+chemin est installé avec une priorité alternée (100/101), une barrière est envoyée, puis les
+anciennes règles sont supprimées en mode strict \SI{150}{ms} plus tard. Un paquet encore en vol
+sur l'ancien chemin, qui arrive sur un commutateur dont la règle vient d'être supprimée, est
+acheminé par \texttt{PACKET\_OUT} sans modifier l'état du flux. Une première version créait dans
+ce cas un faux flux, commençant au commutateur intermédiaire, qui écrasait le vrai.
+
+\begin{algorithm}[t]
+\small
+\caption{Boucle périodique du contrôleur (période $\Delta t$).}
+\label{alg:loop}
+\KwIn{graphe $G$, états des liens, flux actifs $F$, stratégie $S$}
+mettre à jour $d_\ell$, $B^\text{dispo}_\ell$, $p_\ell$ (sondes, compteurs) et $C_\text{perf}(\ell)$ \tcp*{éq. \ref{eq:perf}}
+\ForAll{port $(v,k)$}{
+  $\tilde z\gets$ indicateurs ; $r\gets 0{,}6\,r_\text{règle}+0{,}4\,r_\text{IF}$ \tcp*{éq. \ref{eq:raw}}
+  $R_{(v,k)}\gets\max(r,\,R_{(v,k)}e^{-\lambda\Delta t})$ \tcp*{éq. \ref{eq:decay}}
+}
+exporter les métriques ; journaliser mesures et scores\;
+\lIf{$S=\text{hop}$}{\Return}
+\ForAll{$f\in F$ dont les mesures ne sont pas périmées}{
+  $P^\star\gets$ Dijkstra$(G, C_f)$ avec la charge $x_f$ projetée hors de $P_f$ \tcp*{éq. \ref{eq:cost}, \ref{eq:reff}}
+  \If{$C(P^\star)<(1-\theta)C(P_f)$ \textbf{et} $t-t_f>T_\text{dwell}$}{
+    installer $P^\star$ (priorité alternée), barrière, puis supprimer $P_f$\;
+    déplacer $x_f$ de $P_f$ vers $P^\star$ dans les estimations de charge\;
+    $P_f\gets P^\star$ ; $t_f\gets t$ ; journaliser la décision (motif, gain)\;
+  }
+}
+\end{algorithm}
+
+\paragraph{Tables OpenFlow.} La table~0 envoie au contrôleur les trames LLDP et les sondes
+(priorité \num{65000}, sans limitation) et porte les règles de comptage :
+une règle \texttt{tcp\_flags=SYN} par port d'entrée et une règle \texttt{SYN-ACK} par commutateur.
+Toutes renvoient à la table~1. Celle-ci contient les règles de transfert
+\texttt{(eth\_type=IPv4, ipv4\_src, ipv4\_dst)}, une règle qui ignore l'IPv6 et une règle par
+défaut vers le contrôleur, protégée par un \emph{meter} OpenFlow de 200 paquets/s : une tempête de
+Packet-In est écrêtée par le commutateur avant d'atteindre le contrôleur~\cite{shin2013avantguard}.
+
+\subsection{Raffinements par rapport au dossier de conception}
+\label{sec:refinements}
+
+\paragraph{Indicateurs par port.} Dans la conception initiale, les indicateurs $z_2$ à $z_5$
+étaient calculés par commutateur. Le premier essai de flooding a révélé un défaut. Les flux SYN
+usurpés aboutissent au commutateur du serveur $s_3$, dont le risque nœud dépassait alors
+$R_\text{max}$. Tous les liens incidents à $s_3$ étaient exclus, aucun chemin vers le serveur ne
+restait admissible, et le repli renvoyait le trafic légitime vers la zone attaquée. Les indicateurs
+sont désormais imputés aux ports d'entrée et de sortie de chaque saut des nouveaux flux, et le
+port toujours sain $s_3\!\leftrightarrow\!s_5$ n'est plus pénalisé.
+
+\paragraph{Exemption des extrémités.} Même par port, le risque nœud de $s_3$ (maximum de ses ports)
+reste élevé. Comme les commutateurs d'entrée et de sortie d'un flux sont inévitables, leur risque
+nœud n'est pas imputé aux liens du chemin (\cref{eq:reff}) ; le risque propre de ces liens continue
+de compter.
+
+\paragraph{Repli confinant.} Lorsque tous les chemins sont exclus, ce qui est le cas des flux
+d'attaque depuis $s_6$, le repli à risque minimal plaçait d'abord ces flux sur $s_2s_5s_3$ : la
+congestion rendait $s_2s_3$ marginalement plus coûteux. Ils empruntaient ainsi le lien sain vers
+lequel le trafic légitime venait d'être rerouté, ce qui faisait monter le risque de $s_5$ jusqu'à
+0,56. La pénalité par saut $\eta$ du repli supprime ce phénomène, et le risque de $s_5$ reste
+inférieur à 0,05.
+
+\paragraph{Évaluation prédictive de la charge.} Une première campagne a montré, \emph{en
+l'absence de toute attaque}, une oscillation grégaire en stratégies S2 et S3. Les trois flux
+légitimes partageaient $s_1s_2s_3$ (utilisation de 81\,\%). Évalués sur le même instantané, ils
+basculaient ensemble vers $s_1s_4s_5s_3$, le saturaient et revenaient dix secondes plus tard, ce
+qui augmentait le RTT nominal de 45\,\%. L'hystérésis bornait la fréquence des changements (un
+par fenêtre de $T_\text{dwell}$) sans supprimer le phénomène, bien connu depuis la métrique de
+l'ARPANET~\cite{khanna1989arpanet}. Le débit $x_f$ de chaque flux légitime est désormais relevé
+sur sa règle d'entrée (cookie dédié, \texttt{FLOW\_STATS} de la table~1, lissage EWMA). Le
+chemin candidat est évalué avec cette charge projetée sur les liens qu'il rejoindrait,
+$B^\text{dispo}_\ell\leftarrow B^\text{dispo}_\ell-x_f$ pour $\ell\notin P_f$, et les
+estimations sont mises à jour après chaque reroutage, si bien que les décisions d'une même
+période sont séquentielles. Le délai mesuré est en outre lissé par une EWMA de facteur 0,5. La
+campagne a été entièrement relancée après cette correction ; les résultats de la
+\cref{sec:results} la prennent en compte.
+
+\subsection{Gestion des erreurs, sécurité et persistance}
+
+Chaque cas limite du dossier (\cref{tab:errors} en annexe) est traité et journalisé avec un code
+d'événement : panne de lien (\texttt{EventLinkDelete}, \texttt{OFPPortStatus}) avec reroutage
+immédiat, déconnexion de commutateur, absence de chemin (règle \emph{drop} de \SI{5}{s}),
+statistiques périmées après $3\Delta t$ (aucun reroutage fondé sur elles), échec de FLOW\_MOD
+(trois tentatives) et modèle Isolation Forest indisponible (mode dégradé). Les routes d'écriture de
+l'API REST (\texttt{PUT /strategy}, \texttt{PUT /params}, \texttt{POST /reset}) exigent un jeton
+porteur, comparé en temps constant. Les refus (401) sont comptés et journalisés, et les
+paramètres sont validés par bornes avec une réponse 400 uniforme qui laisse la configuration
+inchangée. Aucune route ne permet d'installer une règle arbitraire. L'historique est persisté dans
+SQLite selon le modèle logique du dossier (tables \texttt{lien}, \texttt{mesure},
+\texttt{score\_risque}, \texttt{chemin}, \texttt{chemin\_lien}, \texttt{flux}, \texttt{decision},
+complétées par \texttt{evenement}).
+
+\subsection{Supervision et interface}
+
+L'exporter expose notamment \texttt{link\_cost}, \texttt{link\_risk}, \texttt{node\_risk},
+\texttt{link\_delay\_ms}, \texttt{link\_loss\_ratio}, \texttt{risk\_indicator},
+\texttt{path\_changes\_total}, \texttt{of\_messages\_total} et \texttt{of\_bytes\_total}, collectés
+toutes les \SI{2}{s}. Trois tableaux de bord Grafana sont provisionnés : carte des
+risques, performance des liens et flux, décisions et surcharge de contrôle. Le serveur HTTP de
+\texttt{prometheus\_client} est incompatible avec les sockets d'eventlet utilisés par Ryu ; nous
+servons donc \texttt{/metrics} par un serveur WSGI eventlet. Un tableau de bord web servi par le
+contrôleur (\cref{fig:ui}) affiche la carte des risques, les chemins des flux, l'explication d'un
+score et le journal des reroutages, et permet de changer de stratégie avec le jeton.
+
+\begin{figure}[t]
+\centering
+\fig[width=\linewidth]{shot_dashboard_attack.png}
+\caption{Tableau de bord web pendant le flooding (stratégie S3) : $s_2$ et les liens incidents
+sont exclus (rouge, pointillés), h1 et h2 empruntent $s_1s_4s_5s_3$ ; à droite, les contributions
+des indicateurs au score du lien $s_2\!\to\!s_3$.}
+\label{fig:ui}
+\end{figure}
+
+\subsection{Qualité logicielle}
+
+Les modules de calcul (\texttt{cost}, \texttt{risk\_engine}, \texttt{path\_computer},
+\texttt{journal}, \texttt{metrics}, \texttt{config}) ne dépendent pas de Ryu et sont couverts par
+59 tests \texttt{pytest}. La couverture atteint 98\,\% du paquet : 99\,\% pour le Risk Engine et
+96\,\% pour le Path Computer, au-delà de l'exigence de 70\,\%. Le code totalise environ
+\num{3100} lignes Python et JavaScript.

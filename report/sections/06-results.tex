@@ -1,0 +1,153 @@
+\section{Résultats}
+\label{sec:results}
+
+Les \cref{tab:res-perf,tab:res-time} rassemblent les 75 exécutions (moyenne $\pm$ demi-largeur
+de l'IC à 95\,\% sur cinq répétitions). Le débit relatif est la moyenne des trois clients ; le
+client exposé h1, seul à traverser $s_2$ en régime nominal avec h2, est commenté séparément.
+
+\begin{table}[t]
+\centering\small
+\caption{Performance des flux légitimes pendant la perturbation. Débit : moyenne des trois
+clients rapportée à la période de référence ; RTT h1$\to$srv ; pertes UDP de h2 ; disponibilité
+HTTP sur toute l'exécution ; nombre de décisions de reroutage (tous flux confondus).}
+\label{tab:res-perf}
+\resizebox{\linewidth}{!}{\input{../results/tables_perf.tex}}
+\end{table}
+
+\begin{table}[t]
+\centering\small
+\caption{Dynamique du contrôleur. Détection : $R_{s_2}\ge R_\text{max}$ après le début de
+l'attaque ; réaction : premier reroutage de h1 ; $R<0{,}2$ et retour : délais après la fin de
+l'attaque ; contrôle : part d'un canal de \SI{100}{Mbit/s}.}
+\label{tab:res-time}
+\resizebox{\linewidth}{!}{\input{../results/tables_time.tex}}
+\end{table}
+
+\subsection{E0 – régime nominal}
+
+Les trois stratégies sont indiscernables : débit nominal, RTT de \SI{22,4}{ms} à
+\SI{22,5}{ms}, aucune perte. C'est la propriété attendue du coût multiplicatif : en l'absence de
+risque, S3 choisit les mêmes chemins que S2, et S2 les mêmes que S1 tant que le chemin court
+n'est pas chargé. Les quelques décisions observées en S2 et S3 (1,2 et 1,6 en moyenne)
+concernent le premier placement des flux retour de h3, sans effet mesurable. La surcharge de
+contrôle est de 0,18\,\% du canal (environ 215 messages OpenFlow par seconde, dont 140 sondes).
+Ce résultat n'a été obtenu qu'après l'évaluation prédictive de la charge
+(\cref{sec:refinements}) : la première campagne montrait en S3 un RTT nominal de \SI{32}{ms}
+(+45\,\%) causé par l'oscillation grégaire des flux.
+
+\subsection{E1 – dégradation sans attaque}
+
+Sous S1, les flux de h1 et h2 restent sur $s_2s_3$ dégradé (\SI{25}{ms}, 2\,\% de pertes) : le
+débit TCP de h1 s'effondre à 7,6\,\% de sa valeur nominale, les pertes UDP atteignent 2,0\,\% et la
+disponibilité HTTP tombe à 96,2\,\%. S2 et S3 réagissent en \SI{7,9}{s} et \SI{8,1}{s} et
+préservent 97,8\,\% et 95,5\,\% du débit, avec des pertes UDP de 0,6 à 0,7\,\%. Le risque n'intervient
+pas ici (aucun indicateur d'attaque), et S3 se comporte comme S2, ce qui est attendu. La réaction
+est plus lente que sous flooding : la hausse du délai est visible immédiatement, mais il faut
+plusieurs périodes pour que la fenêtre de pertes des sondes (20\,s, résolution 1\,\%) reflète les
+2\,\% de pertes. Le nombre de décisions (24 à 29 par exécution, tous flux confondus) traduit des
+allers-retours entre deux chemins de secours de coûts voisins ($s_1s_2s_5s_3$ et $s_1s_4s_5s_3$),
+qui partagent le lien $s_5s_3$. L'hystérésis limite chaque flux à un changement par fenêtre de
+10\,s, mais ne supprime pas cette indécision entre quasi-équivalents.
+
+\subsection{E2 – flooding}
+
+\begin{figure}[t]
+\centering
+\fig[width=0.92\linewidth]{fig_e2_timeseries.pdf}
+\caption{E2, première répétition : débit reçu de h1 et RTT h1$\to$srv (échelle logarithmique)
+pour les trois stratégies. Zone rouge : flooding de $t=20$ à $t=80$\,s.}
+\label{fig:e2}
+\end{figure}
+
+C'est le scénario central (\cref{fig:e2}). Le risque de $s_2$ dépasse $R_\text{max}$ en
+$4{,}2 \pm 1{,}0$\,s en moyenne, temps qui inclut la période de collecte de \SI{2}{s} et l'échantillonnage
+du relevé à \SI{1}{Hz}. Le premier reroutage de h1 intervient en $2{,}2 \pm 1{,}5$\,s, \emph{avant}
+le franchissement du seuil d'exclusion : le coût multiplicatif rend le chemin exposé moins
+attractif dès que le risque monte (pour $R=0{,}6$, le coût est multiplié par 3,4). C'est
+l'évitement progressif recherché.
+
+Avec S3, le débit des flux légitimes est entièrement préservé (105,9\,\%, au-dessus de 100\,\% car
+TCP rattrape son retard après le reroutage), les pertes UDP sont nulles et la disponibilité HTTP
+atteint 99,8\,\%. Le client exposé h1 garde 117\,\% de son débit de référence. Le trafic suspect
+reste confiné sur $s_6s_2s_3$ grâce au repli pénalisé par saut : le risque de $s_5$ ne dépasse pas
+0,1. Avec S1, h1 ne conserve que 60\,\% de son débit en moyenne, avec une forte variabilité
+($\pm$30\,\%), car le TCP de h1 subit la saturation de $s_2s_3$. S2 ne réagit qu'à la
+dégradation effective du lien : la réaction est plus lente et plus variable ($15{,}4 \pm 15{,}0$\,s),
+le nombre de décisions est plus du double (19 contre 8) et les pertes UDP dépassent 2\,\%. Ces
+pertes viennent des allers-retours : dès qu'un flux quitte $s_2s_3$, ce lien paraît se libérer et
+redevient attractif. S2 génère aussi la plus forte charge de contrôle (\num{1690} messages par
+seconde contre \num{1060} pour S3), soit 1,1\,\% du canal.
+
+Le prix de S3 est la latence : le chemin sain est plus long (\SI{24}{ms} contre \SI{10}{ms} dans
+un sens), et le RTT de h1 passe de \SI{22}{ms} à \SI{59}{ms}. S1 affiche un RTT plus faible
+(\SI{28}{ms}) parce que la file d'attente de $s_2s_3$, limitée à 200 paquets, rejette au lieu de
+retarder : la latence mesurée par ping masque alors les pertes subies par TCP.
+
+\subsection{E3 – panne pendant l'attaque}
+
+La coupure de $s_4s_5$ à $t=45$\,s supprime le seul chemin qui évite $s_2$ : tous les chemins
+restants traversent la zone à risque. S3 reroute immédiatement les flux concernés (motif
+\texttt{panne}) vers le chemin de risque minimal et lève l'alerte \texttt{no\_safe\_path}. Toutes
+les stratégies se dégradent, comme attendu, mais S3 reste la meilleure en débit (78,5\,\% contre
+62,1\,\% pour S1 et 67,5\,\% pour S2). S3 limite les pertes UDP à 2,3\,\%, contre 10,9\,\% en
+moyenne pour S2, qui oscille, et 1,7\,\% pour S1, qui n'a pas changé de chemin. Les intervalles se
+recouvrent largement : il n'existe pas de bonne décision lorsqu'aucun chemin n'est sûr, et le
+système ne peut que limiter les dégâts.
+
+\subsection{E4 – récupération et décroissance}
+
+\begin{figure}[t]
+\centering
+\fig[width=0.92\linewidth]{fig_e4_decay.pdf}
+\caption{E4, stratégie S3 : risque des nœuds. Après l'attaque, le risque de $s_2$ suit la
+décroissance théorique $R_0e^{-\lambda t}$ (tirets) ; les traits verticaux bleus marquent les
+reroutages de h1.}
+\label{fig:e4}
+\end{figure}
+
+Après l'attaque, le risque de $s_2$ décroît exactement selon la loi de demi-vie
+(\cref{fig:e4}) et passe sous 0,2 au bout de $140{,}8 \pm 8{,}5$\,s. La valeur théorique est
+$60\log_2(0{,}92/0{,}2)\approx\SI{132}{s}$ ; s'y ajoutent la dernière observation élevée et
+l'échantillonnage. L'exigence FC1 ($\approx$\,\SI{140}{s}) est donc satisfaite. Le \emph{retour}
+des flux sur le chemin court n'attend pas ce seuil. Il intervient dès que
+$C_\text{perf}(s_1s_2s_3)(1+\kappa R_{s_2})<0{,}85\,C(s_1s_4s_5s_3)$, soit après \SI{17}{s} en E2
+et après $59 \pm 63$\,s en E4. Cet instant dépend de la charge du chemin de secours, qui porte
+alors 80\,Mbit/s, d'où une forte variabilité. Sur toute la durée de E4, S3 conserve 105,3\,\% du
+débit et 100\,\% de disponibilité, contre respectivement 86,5\,\% et 93,1\,\% de débit pour S1 et S2.
+
+\subsection{Conformité aux objectifs}
+
+Le \cref{tab:targets} confronte les mesures de S3 aux cibles de la table 8.2 du dossier. Toutes
+sont atteintes sauf la latence. Cette cible était incompatible avec la topologie : le seul chemin
+qui évite $s_2$ est 2,4 fois plus long en délai de propagation.
+
+\begin{table}[t]
+\centering\small
+\caption{Cibles du dossier de conception (table 8.2) et mesures de la stratégie S3 (scénario E2
+sauf mention).}
+\label{tab:targets}
+\begin{tabular}{@{}lllc@{}}
+\toprule
+Indicateur & Cible & Mesure S3 & Statut \\
+\midrule
+Débit des flux légitimes sous E2 & $\ge 80\,\%$ du nominal & $105{,}9 \pm 1{,}8\,\%$ & \textcolor{ok}{atteint} \\
+Latence & $\le +30\,\%$ du nominal & $+162 \pm 13\,\%$ & \textcolor{risk}{non atteint} \\
+Pertes UDP après reroutage & $< 2\,\%$ & $0{,}00\,\%$ & \textcolor{ok}{atteint} \\
+Score de risque de $s_2$ & $> R_\text{max}$ en $< \SI{6}{s}$ & $4{,}2 \pm 1{,}0$\,s & \textcolor{ok}{atteint} \\
+Temps de réaction & $< \SI{5}{s}$ & $2{,}2 \pm 1{,}5$\,s & \textcolor{ok}{atteint} \\
+Récupération (E4) & $R<0{,}2$ en $\approx$ \SI{140}{s} & $140{,}8 \pm 8{,}5$\,s & \textcolor{ok}{atteint} \\
+Disponibilité HTTP & $\ge 99\,\%$ & $99{,}8\,\%$ & \textcolor{ok}{atteint} \\
+Surcharge de contrôle & $< 5\,\%$ du canal & $0{,}82\,\%$ (max. 1,1\,\%, S2) & \textcolor{ok}{atteint} \\
+Stabilité & $\le 1$ changement / flux / 10\,s & 1 & \textcolor{ok}{atteint} \\
+Couverture des tests & $\ge 70\,\%$ & 99\,\% / 96\,\% & \textcolor{ok}{atteint} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\fig[width=\linewidth]{fig_bars.pdf}
+\caption{Synthèse par scénario (IC à 95\,\%) : débit légitime relatif, RTT de h1 (échelle
+logarithmique) et pertes UDP de h2.}
+\label{fig:bars}
+\end{figure}

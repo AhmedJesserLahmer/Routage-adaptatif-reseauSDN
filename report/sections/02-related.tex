@@ -1,0 +1,42 @@
+\section{Travaux connexes}
+\label{sec:related}
+
+\paragraph{Routage à base de métriques.}
+Les protocoles à état de liens comme OSPF et IS-IS calculent un plus court chemin selon des
+poids statiques ; l'optimisation de ces poids~\cite{fortz2000ospf} améliore la répartition de
+charge mais reste hors ligne. Dans le contexte SDN, de nombreuses applications d'ingénierie de
+trafic exploitent les statistiques OpenFlow pour router selon la charge ou la qualité de
+service~\cite{akyildiz2014te,egilmez2012openqos}. La mesure fine du délai et des pertes depuis
+le contrôleur, par sondes injectées et compteurs de ports, a été étudiée notamment par
+OpenNetMon~\cite{vanadrichem2014opennetmon}. L'histoire du routage adaptatif rappelle aussi
+qu'une métrique trop réactive à la charge provoque des oscillations ; la métrique révisée de
+l'ARPANET~\cite{khanna1989arpanet} en a tiré la nécessité de bornes et de lissage, principe
+que nous reprenons par une hystérésis explicite.
+
+\paragraph{Contrôleurs.}
+Ryu~\cite{ryu} offre une API Python et une découverte de topologie par LLDP ; Faucet~\cite{bailey2016faucet}
+privilégie une configuration déclarative orientée production, dans laquelle une logique de chemin
+personnalisée s'intègre difficilement ; ONOS~\cite{berde2014onos} et OpenDaylight sont complets
+mais lourds à étendre dans un projet de huit semaines. Nous étendons donc Ryu.
+
+\paragraph{Détection d'attaques dans les SDN.}
+La détection de flooding à partir des statistiques OpenFlow a été montrée praticable par Braga
+\emph{et al.}~\cite{braga2010ddos}, qui extraient des caractéristiques de flux (dont la part de
+flux à paquet unique et la croissance des ports uniques) et les classent par cartes
+auto-organisatrices. L'entropie des adresses de destination ou de source est un indicateur
+léger et précoce~\cite{mousavi2015entropy}. AVANT-GUARD~\cite{shin2013avantguard} montre la
+vulnérabilité du canal de contrôle aux SYN floods qui saturent le contrôleur de Packet-In, ce
+qui justifie notre meter OpenFlow sur la règle par défaut. Le panorama de Yan
+\emph{et al.}~\cite{yan2016ddossurvey} recense ces approches. Les IDS par signatures comme
+Snort~\cite{roesch1999snort} détectent mais n'agissent pas sur le routage et exigent un miroir
+de trafic. Enfin, Isolation Forest~\cite{liu2008iforest} isole les anomalies par partitionnement
+aléatoire, sans apprentissage supervisé, ce qui convient à un trafic nominal sans attaques
+étiquetées.
+
+\paragraph{Positionnement.}
+La plupart des travaux traitent soit la performance (routage selon la charge), soit la sécurité
+(détection puis blocage). Notre approche relie les deux : le risque est un \emph{terme du coût}
+plutôt qu'un déclencheur binaire de blocage. Le trafic légitime contourne progressivement la zone
+suspecte, le trafic suspect n'est pas abandonné à tort, et l'effet d'une alerte s'efface avec une
+demi-vie contrôlée. À notre connaissance, aucune des solutions citées ne combine routage selon la
+performance, score explicable et décroissance temporelle dans un même contrôleur.
