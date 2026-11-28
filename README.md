@@ -19,7 +19,7 @@ Ce document explique **pas à pas** comment installer, déployer, exécuter et t
 | Readme d'installation et d'exécution | ce fichier (`README.md`) |
 | Vidéo d'installation et de démonstration (8 min, MP4 1280×720) | `video/demo.mp4` |
 | Implémentation | `controller/`, `lab/`, `monitoring/`, `docker-compose.yml`, `Makefile` |
-| Rapport scientifique (19 pages, LaTeX + PDF) | `report/rapport.pdf` (sources : `report/rapport.tex`, `report/sections/`) |
+| Rapport scientifique (article IEEE deux colonnes, 12 pages, noir et blanc, LaTeX + PDF) | `report/rapport.pdf` (sources : `report/rapport.tex`, `report/sections/`) |
 | Données de la campagne (75 exécutions) | `results/summary.json`, `results/runs.csv`, `results/raw_runs.tar.xz` |
 
 ### Résultats principaux (stratégie S3, scénario E2 – flooding, 5 répétitions)
@@ -400,6 +400,6 @@ python3 video/build_segments.py      # assemble chaque segment avec les fonction
 │   └── analyze.py                     indicateurs, IC 95 %, figures
 ├── monitoring/                        Prometheus et Grafana (provisionnement)
 ├── results/                           synthèse de campagne (summary.json, runs.csv, tables, figures, raw_runs.tar.xz)
-├── report/                            rapport scientifique LaTeX (rapport.pdf)
+├── report/                            rapport scientifique LaTeX, gabarit IEEEtran fourni (rapport.pdf)
 └── video/                             démonstration (demo.mp4) et scripts d'enregistrement
 ```
