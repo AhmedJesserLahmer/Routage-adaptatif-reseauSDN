@@ -1,6 +1,6 @@
 # Routage adaptatif sensible au risque dans un réseau SDN
 
-**Projet n° 11 – GL3 Réseaux et Systèmes Répartis – 2026/2027**
+**Projet n° 11 – GL3 Réseaux et Ingénierie des Protocoles – 2026/2027**
 Mininet · Open vSwitch · Ryu · scikit-learn · Prometheus · Grafana
 
 Ce dépôt contient l'implémentation complète du dossier de conception
