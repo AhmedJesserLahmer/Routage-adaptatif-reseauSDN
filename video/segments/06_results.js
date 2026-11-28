@@ -1,0 +1,20 @@
+// Segment 6 – résultats de la campagne et conclusion (~1 min 25)
+await goto(page, "http://127.0.0.1:8090/video/cards.html#part5", 300);
+const rec = recorder(page, "06_results");
+await page.waitForTimeout(4000);
+await goto(page, "http://127.0.0.1:8090/video/results.html#table", 1500);
+await caption(page, "75 exécutions : S3 préserve le débit légitime sous flooding", "S1 (hop-count) subit l'attaque ; S2 (performance) réagit plus tard ; S3 reroute en 2,2 s en moyenne");
+await page.waitForTimeout(16000);
+await goto(page, "http://127.0.0.1:8090/video/results.html#e2", 1000);
+await caption(page, "E2 : débit et RTT de h1 selon la stratégie", "zone rouge = flooding ; le RTT de S3 augmente car le chemin sain est plus long (24 ms contre 10 ms)");
+await page.waitForTimeout(14000);
+await goto(page, "http://127.0.0.1:8090/video/results.html#bars", 1000);
+await caption(page, "Comparaison par scénario avec intervalles de confiance à 95 %", "");
+await page.waitForTimeout(11000);
+await goto(page, "http://127.0.0.1:8090/video/results.html#e4", 1000);
+await caption(page, "E4 : décroissance du risque après l'attaque", "R < 0,2 environ 141 s après la fin de l'attaque (cible du dossier : ≈ 140 s)");
+await page.waitForTimeout(13000);
+await goto(page, "http://127.0.0.1:8090/video/cards.html#end", 1000);
+await hideCaption(page);
+await page.waitForTimeout(10000);
+return await rec.stop();

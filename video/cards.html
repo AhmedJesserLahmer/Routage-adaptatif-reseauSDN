@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Démonstration – Routage SDN sensible au risque</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0f1419; color: #e6edf3;
+    font-family: "Inter", "Segoe UI", system-ui, sans-serif; }
+  .card { display: none; height: 100%; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 0 80px; box-sizing: border-box; }
+  .card.on { display: flex; }
+  .kicker { color: #4c9aff; letter-spacing: 3px; text-transform: uppercase; font-size: 15px; font-weight: 600; }
+  h1 { font-size: 46px; margin: 18px 0 10px; line-height: 1.15; }
+  h2 { font-size: 34px; margin: 10px 0; }
+  .sub { color: #8b98a5; font-size: 20px; margin-top: 8px; }
+  .stack { margin-top: 34px; display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  .stack span { border: 1px solid #26313d; background: #171e26; border-radius: 20px; padding: 7px 16px; font-size: 15px; }
+  ol { text-align: left; font-size: 22px; line-height: 1.7; color: #c9d1d9; margin-top: 26px; }
+  ol b { color: #e6edf3; }
+  .num { color: #4c9aff; font-weight: 700; font-size: 72px; }
+  .foot { position: absolute; bottom: 28px; color: #5d6b78; font-size: 13px; }
+</style>
+</head>
+<body>
+<section class="card" id="title">
+  <div class="kicker">Projet n° 11 · GL3 Réseaux et Systèmes Répartis</div>
+  <h1>Routage adaptatif sensible au risque<br>dans un réseau SDN</h1>
+  <div class="sub">Démonstration : installation et fonctionnalités principales</div>
+  <div class="stack"><span>Mininet 2.3</span><span>Open vSwitch 2.17</span><span>Ryu 4.34</span>
+    <span>scikit-learn · Isolation Forest</span><span>Prometheus</span><span>Grafana</span><span>Docker</span></div>
+  <div class="foot">Encadrant : M. Kamel Karoui · 2026–2027</div>
+</section>
+<section class="card" id="plan">
+  <div class="kicker">Plan de la démonstration</div>
+  <ol>
+    <li><b>Installation</b> : prérequis, construction des images, démarrage, tests</li>
+    <li><b>Tableau de bord</b> : topologie, risque et chemins en temps réel</li>
+    <li><b>Flooding contrôlé</b> : détection, reroutage, explication du score</li>
+    <li><b>Supervision</b> : Prometheus et Grafana</li>
+    <li><b>API REST sécurisée</b> et changement de stratégie</li>
+    <li><b>Résultats</b> : comparaison S1 / S2 / S3 sur 75 exécutions</li>
+  </ol>
+</section>
+<section class="card" id="part1"><div class="num">1</div><h2>Installation</h2><div class="sub">Une commande par étape : make check · build · up · smoke · test</div></section>
+<section class="card" id="part2"><div class="num">2</div><h2>Fonctionnalités principales</h2><div class="sub">Scénario E2 : flooding UDP et SYN usurpé depuis a1, a2 (stratégie S3)</div></section>
+<section class="card" id="part3"><div class="num">3</div><h2>Supervision</h2><div class="sub">Prometheus collecte /metrics toutes les 2 s · trois tableaux de bord Grafana</div></section>
+<section class="card" id="part4"><div class="num">4</div><h2>API REST d'administration</h2><div class="sub">Lecture libre · écriture protégée par jeton porteur</div></section>
+<section class="card" id="part5"><div class="num">5</div><h2>Résultats expérimentaux</h2><div class="sub">5 scénarios × 3 stratégies × 5 répétitions</div></section>
+<section class="card" id="end">
+  <div class="kicker">Conclusion</div>
+  <h1>Le risque, composante continue du coût</h1>
+  <div class="sub">Détection en 4 s · reroutage en 2 s · débit légitime préservé<br>
+    surcharge de contrôle ≈ 1 % · retour sur le chemin court gouverné par la demi-vie</div>
+  <div class="stack"><span>README pas à pas</span><span>Rapport scientifique</span><span>Code et tests (98 % de couverture)</span></div>
+</section>
+<script>
+  const id = (location.hash || "#title").slice(1);
+  (document.getElementById(id) || document.getElementById("title")).classList.add("on");
+  addEventListener("hashchange", () => { document.querySelectorAll(".card").forEach(c => c.classList.remove("on"));
+    (document.getElementById(location.hash.slice(1)) || document.getElementById("title")).classList.add("on"); });
+</script>
+</body>
+</html>
