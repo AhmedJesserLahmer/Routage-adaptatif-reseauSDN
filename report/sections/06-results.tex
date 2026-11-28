@@ -5,23 +5,23 @@ Les \cref{tab:res-perf,tab:res-time} rassemblent les 75 exécutions (moyenne $\p
 de l'IC à 95\,\% sur cinq répétitions). Le débit relatif est la moyenne des trois clients ; le
 client exposé h1, seul à traverser $s_2$ en régime nominal avec h2, est commenté séparément.
 
-\begin{table}[t]
+\begin{table*}[t]
 \centering\small
 \caption{Performance des flux légitimes pendant la perturbation. Débit : moyenne des trois
 clients rapportée à la période de référence ; RTT h1$\to$srv ; pertes UDP de h2 ; disponibilité
 HTTP sur toute l'exécution ; nombre de décisions de reroutage (tous flux confondus).}
 \label{tab:res-perf}
-\resizebox{\linewidth}{!}{\input{../results/tables_perf.tex}}
-\end{table}
+\resizebox{0.9\textwidth}{!}{\input{../results/tables_perf.tex}}
+\end{table*}
 
-\begin{table}[t]
+\begin{table*}[t]
 \centering\small
 \caption{Dynamique du contrôleur. Détection : $R_{s_2}\ge R_\text{max}$ après le début de
 l'attaque ; réaction : premier reroutage de h1 ; $R<0{,}2$ et retour : délais après la fin de
 l'attaque ; contrôle : part d'un canal de \SI{100}{Mbit/s}.}
 \label{tab:res-time}
-\resizebox{\linewidth}{!}{\input{../results/tables_time.tex}}
-\end{table}
+\resizebox{0.9\textwidth}{!}{\input{../results/tables_time.tex}}
+\end{table*}
 
 \subsection{E0 – régime nominal}
 
@@ -53,9 +53,9 @@ qui partagent le lien $s_5s_3$. L'hystérésis limite chaque flux à un changeme
 
 \begin{figure}[t]
 \centering
-\fig[width=0.92\linewidth]{fig_e2_timeseries.pdf}
+\fig[width=\columnwidth]{fig_e2_timeseries.pdf}
 \caption{E2, première répétition : débit reçu de h1 et RTT h1$\to$srv (échelle logarithmique)
-pour les trois stratégies. Zone rouge : flooding de $t=20$ à $t=80$\,s.}
+pour les trois stratégies. Zone grisée : flooding de $t=20$ à $t=80$\,s.}
 \label{fig:e2}
 \end{figure}
 
@@ -98,9 +98,9 @@ système ne peut que limiter les dégâts.
 
 \begin{figure}[t]
 \centering
-\fig[width=0.92\linewidth]{fig_e4_decay.pdf}
+\fig[width=\columnwidth]{fig_e4_decay.pdf}
 \caption{E4, stratégie S3 : risque des nœuds. Après l'attaque, le risque de $s_2$ suit la
-décroissance théorique $R_0e^{-\lambda t}$ (tirets) ; les traits verticaux bleus marquent les
+décroissance théorique $R_0e^{-\lambda t}$ (tirets) ; les traits verticaux fins marquent les
 reroutages de h1.}
 \label{fig:e4}
 \end{figure}
@@ -121,7 +121,7 @@ Le \cref{tab:targets} confronte les mesures de S3 aux cibles de la table 8.2 du 
 sont atteintes sauf la latence. Cette cible était incompatible avec la topologie : le seul chemin
 qui évite $s_2$ est 2,4 fois plus long en délai de propagation.
 
-\begin{table}[t]
+\begin{table*}[t]
 \centering\small
 \caption{Cibles du dossier de conception (table 8.2) et mesures de la stratégie S3 (scénario E2
 sauf mention).}
@@ -130,24 +130,24 @@ sauf mention).}
 \toprule
 Indicateur & Cible & Mesure S3 & Statut \\
 \midrule
-Débit des flux légitimes sous E2 & $\ge 80\,\%$ du nominal & $105{,}9 \pm 1{,}8\,\%$ & \textcolor{ok}{atteint} \\
-Latence & $\le +30\,\%$ du nominal & $+162 \pm 13\,\%$ & \textcolor{risk}{non atteint} \\
-Pertes UDP après reroutage & $< 2\,\%$ & $0{,}00\,\%$ & \textcolor{ok}{atteint} \\
-Score de risque de $s_2$ & $> R_\text{max}$ en $< \SI{6}{s}$ & $4{,}2 \pm 1{,}0$\,s & \textcolor{ok}{atteint} \\
-Temps de réaction & $< \SI{5}{s}$ & $2{,}2 \pm 1{,}5$\,s & \textcolor{ok}{atteint} \\
-Récupération (E4) & $R<0{,}2$ en $\approx$ \SI{140}{s} & $140{,}8 \pm 8{,}5$\,s & \textcolor{ok}{atteint} \\
-Disponibilité HTTP & $\ge 99\,\%$ & $99{,}8\,\%$ & \textcolor{ok}{atteint} \\
-Surcharge de contrôle & $< 5\,\%$ du canal & $0{,}82\,\%$ (max. 1,1\,\%, S2) & \textcolor{ok}{atteint} \\
-Stabilité & $\le 1$ changement / flux / 10\,s & 1 & \textcolor{ok}{atteint} \\
-Couverture des tests & $\ge 70\,\%$ & 99\,\% / 96\,\% & \textcolor{ok}{atteint} \\
+Débit des flux légitimes sous E2 & $\ge 80\,\%$ du nominal & $105{,}9 \pm 1{,}8\,\%$ & atteint \\
+Latence & $\le +30\,\%$ du nominal & $+162 \pm 13\,\%$ & \textbf{non atteint} \\
+Pertes UDP après reroutage & $< 2\,\%$ & $0{,}00\,\%$ & atteint \\
+Score de risque de $s_2$ & $> R_\text{max}$ en $< \SI{6}{s}$ & $4{,}2 \pm 1{,}0$\,s & atteint \\
+Temps de réaction & $< \SI{5}{s}$ & $2{,}2 \pm 1{,}5$\,s & atteint \\
+Récupération (E4) & $R<0{,}2$ en $\approx$ \SI{140}{s} & $140{,}8 \pm 8{,}5$\,s & atteint \\
+Disponibilité HTTP & $\ge 99\,\%$ & $99{,}8\,\%$ & atteint \\
+Surcharge de contrôle & $< 5\,\%$ du canal & $0{,}82\,\%$ (max. 1,1\,\%, S2) & atteint \\
+Stabilité & $\le 1$ changement / flux / 10\,s & 1 & atteint \\
+Couverture des tests & $\ge 70\,\%$ & 99\,\% / 96\,\% & atteint \\
 \bottomrule
 \end{tabular}
-\end{table}
+\end{table*}
 
-\begin{figure}[t]
+\begin{figure*}[t]
 \centering
-\fig[width=\linewidth]{fig_bars.pdf}
+\fig[width=0.85\textwidth]{fig_bars.pdf}
 \caption{Synthèse par scénario (IC à 95\,\%) : débit légitime relatif, RTT de h1 (échelle
 logarithmique) et pertes UDP de h2.}
 \label{fig:bars}
-\end{figure}
+\end{figure*}

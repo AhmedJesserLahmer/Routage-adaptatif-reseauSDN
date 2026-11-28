@@ -1,38 +1,35 @@
-\documentclass[11pt,a4paper]{article}
+\documentclass[conference,a4paper,10pt]{IEEEtran}
 % ---------------------------------------------------------------------------
 % Rapport scientifique – Routage adaptatif sensible au risque dans un réseau SDN
-% Compilation : make report   (ou pdflatex rapport.tex deux fois)
+% Gabarit : IEEEtran (article de conférence IEEE, deux colonnes), entièrement en noir.
+% IEEEtran.cls et IEEEtran.bst sont fournis dans ce dossier (licence LPPL).
+% Compilation : make report   (pdflatex, bibtex, pdflatex x2)
 % ---------------------------------------------------------------------------
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
-\usepackage[a4paper,margin=2.3cm]{geometry}
 \usepackage{microtype}
 \usepackage{amsmath,amssymb,mathtools}
 \usepackage{graphicx}
 \usepackage{booktabs,multirow,array,tabularx}
-\usepackage[table]{xcolor}
+\usepackage{xcolor}
 \usepackage{siunitx}
 \usepackage{tikz}
 \usetikzlibrary{positioning,arrows.meta,shapes.geometric,fit,calc,backgrounds}
 \usepackage[ruled,vlined,linesnumbered]{algorithm2e}
 \usepackage{listings}
-\usepackage{caption,subcaption}
-\usepackage{float}
 \usepackage{enumitem}
-\usepackage{fancyhdr}
-\usepackage{titlesec}
-\usepackage[numbers,sort&compress]{natbib}
+\usepackage{cite}
 \usepackage[hidelinks]{hyperref}
 \usepackage[capitalise,noabbrev]{cleveref}
 
 % --- conventions françaises (babel-french indisponible sur la machine de compilation)
 \renewcommand{\figurename}{Figure}
 \renewcommand{\tablename}{Tableau}
-\renewcommand{\contentsname}{Table des matières}
 \renewcommand{\refname}{Références}
 \renewcommand{\abstractname}{Résumé}
 \renewcommand{\appendixname}{Annexe}
+\renewcommand{\IEEEkeywordsname}{Mots-clés}
 \SetAlgorithmName{Algorithme}{algorithme}{Liste des algorithmes}
 \SetKwInput{KwIn}{Entrées}\SetKwInput{KwOut}{Sorties}
 \SetKw{KwTo}{à}\SetKwFor{ForAll}{pour tout}{faire}{fin}
@@ -50,42 +47,28 @@
 \sisetup{output-decimal-marker={,},group-separator={\,},detect-all}
 \frenchspacing
 \newcommand{\guil}[1]{«\,#1\,»}
+\setlist{itemsep=1pt,topsep=3pt,leftmargin=*}
+\renewcommand{\dbltopfraction}{0.9}\setcounter{dbltopnumber}{3}
+\renewcommand{\textfraction}{0.1}\renewcommand{\topfraction}{0.9}
 
-\definecolor{accent}{HTML}{1F5FAD}
-\definecolor{risk}{HTML}{E45756}
-\definecolor{ok}{HTML}{3FB68B}
-\definecolor{warn}{HTML}{E0A100}
-\titleformat{\section}{\large\bfseries\color{accent}}{\thesection}{0.8em}{}
-\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.7em}{}
-\titleformat{\subsubsection}{\normalsize\itshape}{\thesubsubsection}{0.6em}{}
-\setlist{itemsep=2pt,topsep=4pt}
-\captionsetup{font=small,labelfont=bf,labelsep=period}
-
-\lstset{basicstyle=\ttfamily\footnotesize,columns=fullflexible,keepspaces,breaklines,
-  frame=single,framerule=0.3pt,rulecolor=\color{black!30},backgroundcolor=\color{black!3},
+\lstset{basicstyle=\ttfamily\scriptsize,columns=fullflexible,keepspaces,breaklines,
+  frame=single,framerule=0.4pt,rulecolor=\color{black},
   literate={é}{{\'e}}1 {è}{{\`e}}1 {à}{{\`a}}1 {ê}{{\^e}}1 {ç}{{\c c}}1 {ô}{{\^o}}1 {É}{{\'E}}1}
-
-\pagestyle{fancy}\fancyhf{}
-\fancyhead[L]{\small\itshape Routage adaptatif sensible au risque dans un réseau SDN}
-\fancyhead[R]{\small GL3 – RSR 2026-2027}
-\fancyfoot[C]{\small\thepage}
-\renewcommand{\headrulewidth}{0.3pt}
 
 \graphicspath{{figures/}{../results/}}
 % figure absente (avant campagne / captures) : cadre de substitution au lieu d'une erreur
 \newcommand{\fig}[2][width=\linewidth]{\IfFileExists{figures/#2}{\includegraphics[#1]{#2}}{%
   \IfFileExists{../results/#2}{\includegraphics[#1]{#2}}{\fbox{\parbox{0.9\linewidth}{\centering\vspace{2cm}\texttt{\detokenize{#2}}\vspace{2cm}}}}}}
 
-\title{\vspace{-1.2cm}\textbf{Routage adaptatif sensible au risque dans un réseau SDN :\\
-conception, implémentation et évaluation sous flooding contrôlé}}
-\author{Ahmed Jesser Lahmer et l'équipe du projet n\textsuperscript{o}\,11\\[2pt]
-\small GL3 – Réseaux et Systèmes Répartis, année universitaire 2026–2027\\
-\small Encadrant : M.\ Kamel Karoui}
-\date{\small Novembre 2026}
-
 \begin{document}
+
+\title{Routage adaptatif sensible au risque\\dans un réseau SDN : conception, implémentation\\et évaluation sous flooding contrôlé}
+
+\author{\IEEEauthorblockN{Ahmed Jesser Lahmer et l'équipe du projet n\textsuperscript{o}\,11}
+\IEEEauthorblockA{GL3 – Réseaux et Systèmes Répartis, année universitaire 2026–2027\\
+Encadrant : M.\ Kamel Karoui — Novembre 2026}}
+
 \maketitle
-\thispagestyle{fancy}
 
 \input{sections/00-abstract}
 \input{sections/01-introduction}
@@ -94,14 +77,13 @@ conception, implémentation et évaluation sous flooding contrôlé}}
 \input{sections/04-architecture}
 \input{sections/05-methodology}
 \input{sections/06-results}
+\input{sections/09-appendix-floats}
 \input{sections/07-discussion}
 \input{sections/08-conclusion}
 
-\small
-\bibliographystyle{unsrtnat}
-\bibliography{references}
-\normalsize
-
-\appendix
+\appendices
 \input{sections/09-appendix}
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
 \end{document}

@@ -1,0 +1,60 @@
+% Flottants des annexes, déclarés avant la conclusion pour qu'ils précèdent les références
+% (en deux colonnes, un flottant pleine largeur ne peut apparaître qu'en haut d'une page suivante).
+\begin{figure*}[!t]
+\centering
+\begin{minipage}[t]{0.495\textwidth}\centering
+\fig[width=\linewidth]{shot_grafana_risk.png}\\[2pt]
+\footnotesize (a) \guil{Carte des risques par lien}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.495\textwidth}\centering
+\fig[width=\linewidth]{shot_grafana_decisions.png}\\[2pt]
+\footnotesize (b) \guil{Décisions de routage et surcharge de contrôle}
+\end{minipage}
+\caption{Tableaux de bord Grafana pendant une campagne (captures en niveaux de gris inversés pour l'impression). (a) Risque des nœuds (le pic de $s_2$,
+$s_3$ et $s_6$ correspond au flooding), risque effectif des liens et indicateurs normalisés de
+$s_2$. (b) Reroutages par motif, messages OpenFlow par type et part du canal de contrôle utilisée.}
+\label{fig:grafana}
+\end{figure*}
+
+\begin{table*}[!t]
+\centering\small
+\caption{Comportement du contrôleur en cas d'erreur (table 6.3 du dossier) et code d'événement journalisé.}
+\label{tab:errors}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}p{4.6cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Situation & Détection & Comportement (événement) \\
+\midrule
+Lien ou port en panne & \texttt{EventLinkDelete}, \texttt{OFPPortStatus} & retrait du graphe, reroutage immédiat des flux concernés sans attendre $T_\text{dwell}$ (\texttt{link\_down}, motif \texttt{panne}) \\
+Commutateur déconnecté & \texttt{EventSwitchLeave}, état \texttt{DEAD} & suppression de ses liens, hôtes et compteurs ; tables réinstallées à la reconnexion (\texttt{switch\_leave}) \\
+Aucun chemin sous $R_\text{max}$ & Dijkstra sans solution finie & repli sur le chemin de risque minimal (\texttt{no\_safe\_path}, au plus une alerte par couple et par 10 s) \\
+Aucun chemin du tout & graphe non connexe & règle \emph{drop} temporaire de 5 s (\texttt{no\_path}) \\
+Statistiques absentes & pas de réponse après $3\Delta t$ & mesures marquées périmées, aucun reroutage fondé sur elles \\
+Compteurs incohérents & écart négatif & échantillon ignoré, nouvelle ligne de base (\texttt{counter\_reset}) \\
+Mesure aberrante & délai $>10\times$ nominal & valeur bornée \\
+Échec d'un FLOW\_MOD & \texttt{OFPErrorMsg} & ancien chemin conservé, trois tentatives (\texttt{flow\_mod\_retry}) puis alerte (\texttt{flow\_mod\_failed}) \\
+Meter non supporté & erreur \texttt{METER\_MOD\_FAILED} & règle par défaut réinstallée sans meter (\texttt{meter\_unsupported}) \\
+Paramètre API invalide & validation par bornes & réponse 400, configuration inchangée \\
+Requête non authentifiée & jeton absent ou invalide & réponse 401, tentative journalisée (\texttt{auth\_denied}) \\
+Tempête de Packet-In & meter de 200 paquets/s & excédent rejeté par le commutateur \\
+Isolation Forest indisponible & exception au chargement ou au calcul & mode dégradé $r=r_\text{règle}$ \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\begin{table*}[!t]
+\centering\small
+\caption{Routes de l'API REST (§6.8 du dossier).}
+\label{tab:api}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Méthode & Route & Description (codes) \\
+\midrule
+GET & \texttt{/health}, \texttt{/topology}, \texttt{/links}, \texttt{/nodes} & état, commutateurs, liens, hôtes (200) \\
+GET & \texttt{/links/\{id\}/risk} & score et contributions des indicateurs (200, 404) \\
+GET & \texttt{/flows}, \texttt{/paths?src=\&dst=} & flux actifs, $k=3$ chemins (200, 400) \\
+GET & \texttt{/decisions?since=t}, \texttt{/events} & journal des reroutages et événements (200, 400) \\
+PUT & \texttt{/strategy}, \texttt{/params} & stratégie (hop, perf, risk), $\kappa$, $R_\text{max}$, $T_{1/2}$, $\theta$… (204, 400, 401) \\
+POST & \texttt{/reset} & remise à zéro entre campagnes (204, 401) \\
+\bottomrule
+\end{tabular}
+\end{table*}

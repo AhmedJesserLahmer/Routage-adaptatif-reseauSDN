@@ -16,7 +16,10 @@ import numpy as np
 
 STRATS = ["hop", "perf", "risk"]
 LABEL = {"hop": "S1 hop-count", "perf": "S2 performance", "risk": "S3 risque"}
-COLOR = {"hop": "#8c8c8c", "perf": "#4c78a8", "risk": "#e45756"}
+# Figures en noir et gris (impression monochrome) : styles de trait et trames au lieu de couleurs.
+LINE = {"hop": {"color": "0.55", "ls": "-"}, "perf": {"color": "0.25", "ls": "--"}, "risk": {"color": "k", "ls": "-"}}
+BAR = {"hop": {"color": "white", "edgecolor": "k"}, "perf": {"color": "0.7", "edgecolor": "k", "hatch": "////"},
+       "risk": {"color": "0.15", "edgecolor": "k"}}
 H1, H2, H3, SRV = "10.11.0.11", "10.11.0.12", "10.11.0.13", "10.11.0.100"
 T95 = {1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 8: 2.306, 9: 2.262}
 
@@ -194,7 +197,7 @@ def figures(runs, agg, outdir):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    plt.rcParams.update({"font.size": 9, "axes.grid": True, "grid.alpha": .3, "figure.dpi": 150,
+    plt.rcParams.update({"font.size": 7, "hatch.linewidth": .5, "axes.grid": True, "grid.alpha": .3, "figure.dpi": 150,
                          "axes.spines.top": False, "axes.spines.right": False})
     pick = {}
     for r in runs:
@@ -205,9 +208,9 @@ def figures(runs, agg, outdir):
     def shade(ax, run):
         ev = run["events"]
         if "attack_start" in ev:
-            ax.axvspan(ev["attack_start"], ev["attack_stop"], color="#e45756", alpha=.08, lw=0)
+            ax.axvspan(ev["attack_start"], ev["attack_stop"], color="0.88", lw=0)
         if "degrade" in ev:
-            ax.axvspan(ev["degrade"], run["duration"], color="#f2a900", alpha=.08, lw=0)
+            ax.axvspan(ev["degrade"], run["duration"], color="0.88", lw=0)
         if "link_fail" in ev:
             ax.axvline(ev["link_fail"], color="k", ls=":", lw=1)
 
@@ -215,20 +218,20 @@ def figures(runs, agg, outdir):
     for sc in ("E1", "E2", "E3"):
         if not all((sc, s) in pick for s in STRATS):
             continue
-        fig, axes = plt.subplots(2, 1, figsize=(6.4, 4.2), sharex=True)
+        fig, axes = plt.subplots(2, 1, figsize=(3.5, 3.3), sharex=True)
         for st in STRATS:
             run = pick[(sc, st)]
             ivs = run["iperf"]["h1"]["intervals"]
-            axes[0].plot([x["t"] for x in ivs], [x["mbps"] for x in ivs], color=COLOR[st], label=LABEL[st], lw=1.3)
+            axes[0].plot([x["t"] for x in ivs], [x["mbps"] for x in ivs], label=LABEL[st], lw=1.1, **LINE[st])
             p = run["ping"]
-            axes[1].plot([x["ts"] - run["t0"] for x in p], [x["rtt"] for x in p], color=COLOR[st], lw=.9)
+            axes[1].plot([x["ts"] - run["t0"] for x in p], [x["rtt"] for x in p], lw=.8, **LINE[st])
         shade(axes[0], pick[(sc, "risk")])
         shade(axes[1], pick[(sc, "risk")])
         axes[0].set_ylabel("Débit h1 (Mbit/s)")
         axes[1].set_ylabel("RTT h1→srv (ms)")
         axes[1].set_yscale("log")
         axes[1].set_xlabel("Temps (s)")
-        axes[0].legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=3, fontsize=8, frameon=False)
+        axes[0].legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=3, fontsize=6.5, frameon=False, handlelength=2.2)
         fig.tight_layout()
         for ext in ("png", "pdf"):
             fig.savefig(os.path.join(outdir, "fig_%s_timeseries.%s" % (sc.lower(), ext)))
@@ -238,24 +241,25 @@ def figures(runs, agg, outdir):
     if ("E4", "risk") in pick:
         run = pick[("E4", "risk")]
         tl = [s for s in run["timeline"] if "node_risk" in s]
-        fig, ax = plt.subplots(figsize=(6.4, 2.8))
-        for sw, c in (("s2", "#e45756"), ("s6", "#f58518"), ("s5", "#4c78a8"), ("s1", "#54a24b")):
-            ax.plot([s["t"] for s in tl], [s["node_risk"].get(sw, 0) for s in tl], label=sw, color=c, lw=1.4)
+        fig, ax = plt.subplots(figsize=(3.5, 2.3))
+        for sw, st in (("s2", {"color": "k", "ls": "-", "lw": 1.3}), ("s6", {"color": "0.45", "ls": "-", "lw": 1.1}),
+                       ("s5", {"color": "k", "ls": "-.", "lw": .9}), ("s1", {"color": "0.55", "ls": ":", "lw": 1.1})):
+            ax.plot([s["t"] for s in tl], [s["node_risk"].get(sw, 0) for s in tl], label=sw, **st)
         ev = run["events"]
         b = ev["attack_stop"]
         t = np.linspace(b, run["duration"], 100)
         r_b = max([s["node_risk"].get("s2", 0) for s in tl if abs(s["t"] - b) < 1.5] or [0.9])
-        ax.plot(t, r_b * np.exp(-math.log(2) / 60 * (t - b)), "k--", lw=.9, label=r"théorie $R e^{-\lambda t}$")
-        ax.axhline(0.8, color="#e45756", ls=":", lw=1)
-        ax.axhline(0.2, color="#f2a900", ls=":", lw=1)
+        ax.plot(t, r_b * np.exp(-math.log(2) / 60 * (t - b)), "k--", lw=.8, dashes=(5, 2), label=r"théorie $R e^{-\lambda t}$")
+        ax.axhline(0.8, color="k", ls=":", lw=.8)
+        ax.axhline(0.2, color="0.4", ls=":", lw=.8)
         shade(ax, run)
         for d in run["decisions"]:
             if d["flow"] == "%s->%s" % (H1, SRV):
-                ax.axvline(d["t"] - run["t0"], color="#4c78a8", lw=.8, alpha=.6)
+                ax.axvline(d["t"] - run["t0"], color="0.3", lw=.6)
         ax.set_ylim(0, 1.02)
         ax.set_xlabel("Temps (s)")
         ax.set_ylabel("Risque nœud $R_v$")
-        ax.legend(ncol=5, fontsize=7, loc="upper right")
+        ax.legend(ncol=5, fontsize=6, loc="lower center", bbox_to_anchor=(0.5, 1.0), frameon=False, handlelength=2.2)
         fig.tight_layout()
         for ext in ("png", "pdf"):
             fig.savefig(os.path.join(outdir, "fig_e4_decay.%s" % ext))
@@ -273,15 +277,15 @@ def figures(runs, agg, outdir):
             vals = [(by.get((s, st)) or {}).get(key) for s in scs]
             cis = [(by.get((s, st)) or {}).get(key + "_ci") or 0 for s in scs]
             ax.bar(x + (i - 1) * .27, [(v or 0) * scale for v in vals], .27, yerr=[c * scale for c in cis],
-                   color=COLOR[st], label=LABEL[st], capsize=2, error_kw={"lw": .8})
+                   label=LABEL[st], capsize=1.5, lw=.5, error_kw={"lw": .7}, **BAR[st])
         ax.set_xticks(x)
         ax.set_xticklabels(scs)
-        ax.set_title(title, fontsize=9)
+        ax.set_title(title, fontsize=7.5)
         if key == "rtt":
             ax.set_yscale("log")
         else:
             ax.set_ylim(bottom=0)
-    axes[0].legend(fontsize=7, loc="lower left")
+    axes[0].legend(fontsize=6, loc="lower left", framealpha=1)
     fig.tight_layout()
     for ext in ("png", "pdf"):
         fig.savefig(os.path.join(outdir, "fig_bars.%s" % ext))

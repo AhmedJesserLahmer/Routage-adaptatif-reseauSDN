@@ -10,13 +10,13 @@ microservices a été écartée : elle aurait ajouté une latence réseau entre 
 pour un bénéfice faible à l'échelle de six commutateurs. La supervision (Prometheus, Grafana)
 est découplée et fonctionne en mode \emph{pull} (\cref{fig:archi}).
 
-\begin{figure}[t]
+\begin{figure*}[t]
 \centering
 \begin{tikzpicture}[font=\scriptsize,
-  mod/.style={draw=accent,fill=white,rounded corners=2pt,minimum width=23mm,minimum height=9mm,align=center},
-  sup/.style={mod,draw=black!45},
-  sw/.style={draw=black!50,fill=ok!12,rounded corners=2pt,minimum width=11mm,minimum height=6mm},
-  arr/.style={-{Latex[length=2mm]},black!60,thick},
+  mod/.style={draw=black,thick,fill=white,rounded corners=2pt,minimum width=23mm,minimum height=9mm,align=center},
+  sup/.style={mod,thin},
+  sw/.style={draw=black,fill=white,rounded corners=2pt,minimum width=11mm,minimum height=6mm},
+  arr/.style={-{Latex[length=2mm]},black,thick},
   lab/.style={fill=white,inner sep=1pt,font=\scriptsize},
   title/.style={font=\scriptsize\bfseries,anchor=south west,inner sep=2pt}]
 % supervision
@@ -34,9 +34,9 @@ est découplée et fonctionne en mode \emph{pull} (\cref{fig:archi}).
 % plan de données
 \foreach \i/\x in {1/0,2/1.92,3/3.84,4/5.76,5/7.68,6/9.6} \node[sw] (s\i) at (\x,-3.1) {s\i};
 \begin{scope}[on background layer]
-  \node[draw=black!25,fill=black!4,rounded corners=4pt,inner sep=6pt,fit=(pr)(gr)] (supbox) {};
-  \node[draw=accent!40,fill=accent!5,rounded corners=4pt,inner sep=7pt,fit=(td)(ex)(db)(api)] (cpbox) {};
-  \node[draw=ok!50!black!30,fill=ok!6,rounded corners=4pt,inner sep=7pt,fit=(s1)(s6)] (dpbox) {};
+  \node[draw=black,dotted,rounded corners=4pt,inner sep=6pt,fit=(pr)(gr)] (supbox) {};
+  \node[draw=black,rounded corners=4pt,inner sep=7pt,fit=(td)(ex)(db)(api)] (cpbox) {};
+  \node[draw=black,dashed,rounded corners=4pt,inner sep=7pt,fit=(s1)(s6)] (dpbox) {};
 \end{scope}
 \node[title] at (supbox.north west) {Supervision};
 \node[title] at (cpbox.north west) {Plan de contrôle – application Ryu RiskRouter (192.168.11.10)};
@@ -53,13 +53,13 @@ est découplée et fonctionne en mode \emph{pull} (\cref{fig:archi}).
 \draw[arr] (pr) -- node[lab,right]{scrape 2 s} (ex);
 \draw[arr] (gr) -- (pr);
 % échanges OpenFlow (TCP 6653, hors bande)
-\draw[arr,ok!45!black] ($(dpbox.north)+(-2.4,0)$) -- node[lab,left,align=right]{PACKET\_IN, LLDP,\\PORT/FLOW\_STATS} ($(cpbox.south)+(-2.4,0)$);
-\draw[arr,risk] ($(cpbox.south)+(2.6,0)$) -- node[lab,right,align=left]{FLOW\_MOD, METER\_MOD,\\PACKET\_OUT (sondes)} ($(dpbox.north)+(2.6,0)$);
+\draw[arr] ($(dpbox.north)+(-2.4,0)$) -- node[lab,left,align=right]{PACKET\_IN, LLDP,\\PORT/FLOW\_STATS} ($(cpbox.south)+(-2.4,0)$);
+\draw[arr,dashed] ($(cpbox.south)+(2.6,0)$) -- node[lab,right,align=left]{FLOW\_MOD, METER\_MOD,\\PACKET\_OUT (sondes)} ($(dpbox.north)+(2.6,0)$);
 \end{tikzpicture}
 \caption{Architecture en trois plans. Les statistiques remontent du plan de données, les
-décisions descendent par FLOW\_MOD, les métriques sont tirées par Prometheus.}
+décisions descendent par FLOW\_MOD (flèche en tirets), les métriques sont tirées par Prometheus.}
 \label{fig:archi}
-\end{figure}
+\end{figure*}
 
 Le déploiement repose sur quatre conteneurs Docker reliés par un réseau de gestion isolé
 $192.168.11.0/24$ : le contrôleur (\texttt{.10}), Prometheus (\texttt{.20}), Grafana
@@ -89,7 +89,7 @@ en file derrière les requêtes de statistiques. Nous calibrons donc chaque comm
 sondes \emph{en boucle locale} (packet-out vers \texttt{OFPP\_CONTROLLER}), dont la médiane glissante
 $c_X$ mesure ce traitement sans lien :
 \begin{equation}
-  \hat d_{(u,v)}=\operatorname{médiane}\big(T_\text{retour}-T_\text{émission}\big)-\tfrac12(c_u+c_v).
+  \hat d_{(u,v)}=\text{médiane}\big(T_\text{retour}-T_\text{émission}\big)-\tfrac12(c_u+c_v).
   \label{eq:probe}
 \end{equation}
 Les délais estimés se situent alors à $\pm\SI{1,5}{ms}$ des délais Netem imposés
@@ -97,7 +97,8 @@ Les délais estimés se situent alors à $\pm\SI{1,5}{ms}$ des délais Netem imp
 glissante de dix périodes, soit une résolution de 1\,\%.
 
 \begin{table}[t]
-\centering\small
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
 \caption{Délais imposés et délais estimés au repos (sens aller), après calibration.}
 \label{tab:delays}
 \begin{tabular}{@{}lcccccc@{}}
@@ -131,7 +132,7 @@ sur l'ancien chemin, qui arrive sur un commutateur dont la règle vient d'être 
 acheminé par \texttt{PACKET\_OUT} sans modifier l'état du flux. Une première version créait dans
 ce cas un faux flux, commençant au commutateur intermédiaire, qui écrasait le vrai.
 
-\begin{algorithm}[t]
+\begin{algorithm*}[t]
 \small
 \caption{Boucle périodique du contrôleur (période $\Delta t$).}
 \label{alg:loop}
@@ -151,7 +152,7 @@ exporter les métriques ; journaliser mesures et scores\;
     $P_f\gets P^\star$ ; $t_f\gets t$ ; journaliser la décision (motif, gain)\;
   }
 }
-\end{algorithm}
+\end{algorithm*}
 
 \paragraph{Tables OpenFlow.} La table~0 envoie au contrôleur les trames LLDP et les sondes
 (priorité \num{65000}, sans limitation) et porte les règles de comptage :
@@ -219,21 +220,21 @@ complétées par \texttt{evenement}).
 L'exporter expose notamment \texttt{link\_cost}, \texttt{link\_risk}, \texttt{node\_risk},
 \texttt{link\_delay\_ms}, \texttt{link\_loss\_ratio}, \texttt{risk\_indicator},
 \texttt{path\_changes\_total}, \texttt{of\_messages\_total} et \texttt{of\_bytes\_total}, collectés
-toutes les \SI{2}{s}. Trois tableaux de bord Grafana sont provisionnés : carte des
+toutes les \SI{2}{s}. Trois tableaux de bord Grafana sont provisionnés (\cref{fig:grafana}) : carte des
 risques, performance des liens et flux, décisions et surcharge de contrôle. Le serveur HTTP de
 \texttt{prometheus\_client} est incompatible avec les sockets d'eventlet utilisés par Ryu ; nous
 servons donc \texttt{/metrics} par un serveur WSGI eventlet. Un tableau de bord web servi par le
 contrôleur (\cref{fig:ui}) affiche la carte des risques, les chemins des flux, l'explication d'un
 score et le journal des reroutages, et permet de changer de stratégie avec le jeton.
 
-\begin{figure}[t]
+\begin{figure*}[t]
 \centering
-\fig[width=\linewidth]{shot_dashboard_attack.png}
+\fig[width=0.9\textwidth]{shot_dashboard_attack.png}
 \caption{Tableau de bord web pendant le flooding (stratégie S3) : $s_2$ et les liens incidents
-sont exclus (rouge, pointillés), h1 et h2 empruntent $s_1s_4s_5s_3$ ; à droite, les contributions
+sont exclus (pointillés), h1 et h2 empruntent $s_1s_4s_5s_3$ ; à droite, les contributions
 des indicateurs au score du lien $s_2\!\to\!s_3$.}
 \label{fig:ui}
-\end{figure}
+\end{figure*}
 
 \subsection{Qualité logicielle}
 

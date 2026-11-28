@@ -14,11 +14,12 @@ par couple $(\textit{ipv4\_src},\textit{ipv4\_dst})$.
 
 \begin{figure}[t]
 \centering
+\resizebox{\columnwidth}{!}{%
 \begin{tikzpicture}[
-  sw/.style={draw=accent,fill=accent!8,rounded corners=3pt,minimum width=11mm,minimum height=7mm,font=\small\bfseries},
-  host/.style={circle,draw=black!50,fill=black!4,inner sep=1.5pt,minimum size=7mm,font=\scriptsize},
-  att/.style={host,draw=risk,fill=risk!8},
-  lk/.style={line width=1.1pt,black!70},
+  sw/.style={draw=black,fill=white,thick,rounded corners=3pt,minimum width=11mm,minimum height=7mm,font=\small\bfseries},
+  host/.style={circle,draw=black,fill=white,inner sep=1.5pt,minimum size=7mm,font=\scriptsize},
+  att/.style={host,double,double distance=1pt},
+  lk/.style={line width=1.1pt,black},
   lab/.style={font=\scriptsize,fill=white,inner sep=1pt}]
 \node[sw] (s6) at (4,3.3) {s6};
 \node[sw] (s2) at (4,1.9) {s2};
@@ -33,17 +34,17 @@ par couple $(\textit{ipv4\_src},\textit{ipv4\_dst})$.
 \node[host] (h3) at (1.4,-1.5) {h3};
 \node[host] (srv) at (8,1.0) {srv};
 \node[host] (web2) at (6.6,-1.5) {web2};
-\foreach \a/\b in {a1/s6,a2/s6,h1/s1,h2/s1,h3/s4,srv/s3,web2/s5} \draw[black!35] (\a)--(\b);
-\draw[lk,risk] (s6)--node[lab,right]{100M/2ms}(s2);
+\foreach \a/\b in {a1/s6,a2/s6,h1/s1,h2/s1,h3/s4,srv/s3,web2/s5} \draw[black,thin] (\a)--(\b);
+\draw[lk,line width=2.4pt] (s6)--node[lab,right]{100M/2ms}(s2);
 \draw[lk] (s1)--node[lab,above left]{100M/5ms}(s2);
 \draw[lk] (s2)--node[lab,above right]{100M/5ms}(s3);
 \draw[lk] (s1)--node[lab,left]{100M/8ms}(s4);
 \draw[lk] (s4)--node[lab,below]{100M/8ms}(s5);
 \draw[lk] (s5)--node[lab,right]{100M/8ms}(s3);
 \draw[lk,dashed] (s2)--node[lab]{50M/10ms}(s5);
-\end{tikzpicture}
+\end{tikzpicture}}
 \caption{Topologie Mininet (capacité et délai par lien, imposés par TCLink et Netem). Les
-attaquants $a_1,a_2$ (en rouge) sont rattachés à $s_6$.}
+attaquants $a_1,a_2$ (double cercle) sont rattachés à $s_6$ ; le trait épais marque leur lien d'injection.}
 \label{fig:topo}
 \end{figure}
 
@@ -68,7 +69,7 @@ Le moteur de risque calcule, \emph{par port} $(v,k)$ et à chaque période $\Del
 cinq indicateurs normalisés dans $[0,1]$ (\cref{tab:indicators}). Les échelles de
 normalisation sont publiées, ce qui rend le score explicable et reproductible.
 
-\begin{table}[t]
+\begin{table*}[t]
 \centering\small
 \caption{Indicateurs du Risk Engine et normalisation $\tilde z_i\in[0,1]$.}
 \label{tab:indicators}
@@ -84,7 +85,7 @@ $z_4$ & nouvelles entrées de flux traversant le port (flux/s) & $z_4/50$ \\
 $z_5$ & entropie de Shannon des sources des nouveaux flux (si $\ge 8$ flux) & $H/\log_2 64$ \\
 \bottomrule
 \end{tabularx}
-\end{table}
+\end{table*}
 
 La ligne de base de $z_1$ n'apprend que des échantillons inférieurs à cinq fois sa valeur, ce qui
 évite qu'un flooding prolongé ne l'\guil{empoisonne}. Le score brut combine une règle explicable
@@ -106,8 +107,11 @@ modèle est indisponible, le moteur passe en mode dégradé $r=r_\text{règle}$.
 \paragraph{Explicabilité.}
 Le score est décomposé en contributions additives dont la somme vaut $r$ :
 \begin{equation}
+\begin{gathered}
   c_i=0{,}6\,r_\text{règle}\,\frac{w_i\tilde z_i}{\sum_j w_j\tilde z_j},\qquad
-  c_\text{IF}=0{,}4\,r_\text{IF},\qquad \sum_i c_i+c_\text{IF}=r.
+  c_\text{IF}=0{,}4\,r_\text{IF},\\
+  \textstyle\sum_i c_i+c_\text{IF}=r.
+\end{gathered}
   \label{eq:explain}
 \end{equation}
 
@@ -124,8 +128,10 @@ $60\log_2 5\approx\SI{139}{s}$. Le risque d'un nœud est le maximum des risques 
 $R_v=\max_k R_{(v,k)}$, et le risque propre d'un lien est le maximum des risques des deux ports
 qui le bordent. Pour un flux $f$ d'extrémités $(s_f,d_f)$, le risque effectif d'un lien est
 \begin{equation}
-  R^\text{eff}_f(u,v)=\max\!\big(R_{(u,v)},\;\mathbf{1}[u\notin\{s_f,d_f\}]\,R_u,\;
-  \mathbf{1}[v\notin\{s_f,d_f\}]\,R_v\big).
+\begin{split}
+  R^\text{eff}_f(u,v)=\max\!\big(&R_{(u,v)},\;\mathbf{1}[u\notin\{s_f,d_f\}]\,R_u,\\
+  &\mathbf{1}[v\notin\{s_f,d_f\}]\,R_v\big).
+\end{split}
   \label{eq:reff}
 \end{equation}
 Le dossier de conception définissait $R^\text{eff}=\max(R_{(u,v)},R_u,R_v)$. L'exemption des
@@ -150,16 +156,16 @@ plus court au lieu de le déverser sur les liens sains, et lève l'alerte \textt
 Un flux actif $f$ n'est rerouté que si
 \begin{equation}
   C(P^\star)<(1-\theta)\,C(P_f)\quad\text{et}\quad t-t_f>T_\text{dwell},
-  \qquad \theta=0{,}15,\;T_\text{dwell}=\SI{10}{s},
   \label{eq:reroute}
 \end{equation}
+avec $\theta=0{,}15$ et $T_\text{dwell}=\SI{10}{s}$,
 où $P_f$ est le chemin courant et $t_f$ l'instant du dernier changement. Par construction,
 un flux change au plus une fois par fenêtre de $T_\text{dwell}$ (exigence de stabilité), sauf en
 cas de panne où le reroutage est immédiat. Trois stratégies sont comparées : S1 (nombre de
 sauts, $C\equiv1$), S2 (coût de performance seul, \cref{eq:perf}) et S3 (coût sensible au risque,
 \cref{eq:cost}).
 
-\begin{table}[t]
+\begin{table*}[t]
 \centering\small
 \caption{Paramètres de conception (modifiables à chaud par l'API pour les cinq derniers).}
 \label{tab:params}
@@ -174,4 +180,4 @@ Part règle / IF & 0,6 / 0,4 & Gain minimal $\theta$ & 15\,\% \\
 Sondes par lien et période & 10 & Délai minimal $T_\text{dwell}$ & \SI{10}{s} \\
 \bottomrule
 \end{tabular}
-\end{table}
+\end{table*}
