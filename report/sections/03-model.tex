@@ -16,10 +16,10 @@ par couple $(\textit{ipv4\_src},\textit{ipv4\_dst})$.
 \centering
 \resizebox{\columnwidth}{!}{%
 \begin{tikzpicture}[
-  sw/.style={draw=black,fill=white,thick,rounded corners=3pt,minimum width=11mm,minimum height=7mm,font=\small\bfseries},
-  host/.style={circle,draw=black,fill=white,inner sep=1.5pt,minimum size=7mm,font=\scriptsize},
-  att/.style={host,double,double distance=1pt},
-  lk/.style={line width=1.1pt,black},
+  sw/.style={draw=accent,fill=accent!8,rounded corners=3pt,minimum width=11mm,minimum height=7mm,font=\small\bfseries},
+  host/.style={circle,draw=black!50,fill=black!4,inner sep=1.5pt,minimum size=7mm,font=\scriptsize},
+  att/.style={host,draw=risk,fill=risk!8},
+  lk/.style={line width=1.1pt,black!70},
   lab/.style={font=\scriptsize,fill=white,inner sep=1pt}]
 \node[sw] (s6) at (4,3.3) {s6};
 \node[sw] (s2) at (4,1.9) {s2};
@@ -34,8 +34,8 @@ par couple $(\textit{ipv4\_src},\textit{ipv4\_dst})$.
 \node[host] (h3) at (1.4,-1.5) {h3};
 \node[host] (srv) at (8,1.0) {srv};
 \node[host] (web2) at (6.6,-1.5) {web2};
-\foreach \a/\b in {a1/s6,a2/s6,h1/s1,h2/s1,h3/s4,srv/s3,web2/s5} \draw[black,thin] (\a)--(\b);
-\draw[lk,line width=2.4pt] (s6)--node[lab,right]{100M/2ms}(s2);
+\foreach \a/\b in {a1/s6,a2/s6,h1/s1,h2/s1,h3/s4,srv/s3,web2/s5} \draw[black!35] (\a)--(\b);
+\draw[lk,risk] (s6)--node[lab,right]{100M/2ms}(s2);
 \draw[lk] (s1)--node[lab,above left]{100M/5ms}(s2);
 \draw[lk] (s2)--node[lab,above right]{100M/5ms}(s3);
 \draw[lk] (s1)--node[lab,left]{100M/8ms}(s4);
@@ -44,7 +44,7 @@ par couple $(\textit{ipv4\_src},\textit{ipv4\_dst})$.
 \draw[lk,dashed] (s2)--node[lab]{50M/10ms}(s5);
 \end{tikzpicture}}
 \caption{Topologie Mininet (capacité et délai par lien, imposés par TCLink et Netem). Les
-attaquants $a_1,a_2$ (double cercle) sont rattachés à $s_6$ ; le trait épais marque leur lien d'injection.}
+attaquants $a_1,a_2$ (en rouge) sont rattachés à $s_6$.}
 \label{fig:topo}
 \end{figure}
 
