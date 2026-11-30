@@ -29,7 +29,7 @@ await waitUntil(page, async () => {
   return (t.switches.find((s) => s.name === "s2") || {}).risk >= 0.8;
 }, 60000, 500);
 await caption(page, "Flooding UDP (a1) + SYN usurpé (a2) : le risque de s2 dépasse R_max = 0,8",
-  "mais S1 ignore le risque : h1 et h2 restent sur s1 – s2 – s3, à travers le commutateur attaqué (aucun reroutage)");
+  "le risque est calculé quelle que soit la stratégie (liens marqués exclus), mais S1 l'ignore : h1 et h2 restent sur s1 – s2 – s3, aucun reroutage");
 await moveTo(page, node("s2"), { after: 200 });
 await spotlight(page, node("s2"), "s2 attaqué : R ≥ R_max", 4000, "#ff6f61");
 await page.waitForTimeout(2500);
@@ -74,7 +74,7 @@ await spotlight(page, page.locator("#flows"), "chemins actuels des flux", 4500);
 await page.waitForTimeout(4000);
 await scrollTop(page);
 
-await caption(page, "Le trafic légitime est préservé pendant l'attaque", "le trafic suspect reste confiné sur s6 – s2 – s3 (repli de risque minimal, alerte no_safe_path)");
+await caption(page, "Le trafic légitime est préservé pendant l'attaque", "a1 et a2 n'ont aucun chemin sûr vers srv : leur trafic garde le chemin de moindre risque s6 – s2 – s3 (alerte no_safe_path) sans toucher h1, h2");
 await moveTo(page, node("s6"), { after: 400 });
 await moveTo(page, node("s2"), { after: 400 });
 await moveTo(page, node("s3"), { after: 400 });

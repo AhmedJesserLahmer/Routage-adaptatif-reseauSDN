@@ -24,7 +24,7 @@ await page.waitForTimeout(900);
 await spotlight(page, page.locator("table").first(), "6 séries : une par commutateur", 3000);
 await page.waitForTimeout(3000);
 await click(page, page.locator(".nav-tabs a", { hasText: "Graph" }), { after: 1500 });
-await spotlight(page, page.locator(".graph-chart, .graph, canvas").first(), "pic de s2 pendant le flooding", 4000, "#ff6f61");
+await spotlight(page, page.locator(".graph-chart, .graph, canvas").first(), "un pic par scénario lancé dans l'heure", 4000, "#ff6f61");
 await moveTo(page, page.locator(".graph-chart, .graph, canvas").first(), { after: 4000 });
 
 // ---- Grafana : connexion par le formulaire
@@ -71,7 +71,11 @@ await openDashboard("1 · Carte des risques par lien", "Tableau de bord 1 – ca
   "pic de risque de s2, s3 et s6 pendant le flooding puis décroissance ; survol : valeurs à chaque instant");
 await sweep(page, panel("Risque des nœuds R_v"), 0.08, 0.6, 6500);
 await spotlight(page, panel("Liens exclus"), "liens exclus", 3000, "#ff6f61");
-await moveTo(page, panel("Liens exclus"), { after: 2800 });
+await moveTo(page, panel("Liens exclus"), { after: 2500 });
+await caption(page, "Alertes no_safe_path : compteur cumulé depuis le démarrage du contrôleur",
+  "une alerte par décision de repli pour le trafic d'attaque (aucun chemin sûr) – ce n'est pas une panne");
+await spotlight(page, panel("Alertes no_safe_path (cumul)"), "compteur cumulé", 3500, "#9aa7b4");
+await moveTo(page, panel("Alertes no_safe_path (cumul)"), { after: 3500 });
 
 await openDashboard("2 · Performance des liens et flux légitimes", "Tableau de bord 2 – performance des liens",
   "délai, bande passante disponible, débit et pertes mesurés par sondes et compteurs OpenFlow");
@@ -79,7 +83,7 @@ await sweep(page, panel("Débit émis par lien"), 0.08, 0.6, 6000);
 await moveTo(page, panel("Délai mesuré par lien"), { after: 2500 });
 
 await openDashboard("3 · Décisions de routage et surcharge de contrôle", "Tableau de bord 3 – décisions et surcharge de contrôle",
-  "reroutages par motif · messages OpenFlow/s · part du canal de contrôle utilisée (cible < 5 %)");
+  "reroutages par motif · messages OpenFlow/s · canal de contrôle (cible < 5 %) · les tuiles du haut montrent la dernière valeur (scénario terminé)");
 await spotlight(page, panel("Canal de contrôle utilisé"), "bien sous la cible de 5 %", 3500, "#c6f36a");
 await moveTo(page, panel("Canal de contrôle utilisé"), { after: 3000 });
 await sweep(page, panel("Reroutages par motif"), 0.08, 0.6, 5500);

@@ -297,6 +297,13 @@ async function apiGet(page, path) {
   return r.json();
 }
 
+// attente coupée au montage : l'enregistrement est en pause pendant que la condition se réalise
+async function skipUntil(page, fn, timeoutMs, stepMs = 500) {
+  if (REC) { await REC.snap(); REC.pause(); }
+  await waitUntil(page, fn, timeoutMs, stepMs);
+  if (REC) await REC.resume();
+}
+
 async function waitUntil(page, fn, timeoutMs, stepMs = 1000) {
   const t0 = Date.now();
   while (Date.now() - t0 < timeoutMs) {
